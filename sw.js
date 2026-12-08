@@ -1,4 +1,4 @@
-const CACHE = 'chemowell-app-v95-1';
+const CACHE = 'chemowell-app-v96-1';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

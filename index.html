@@ -4525,8 +4525,8 @@ const HELP_TOPICS = [
   { id: "rem-after-3-days", cat: "reminders", q: "My reminders stopped after I didn't open the app for a while", a: "ChemoWell sets up reminders three days ahead every time you open it. If the app isn't opened for longer than that, the queue runs out.", steps: ["Just open ChemoWell. That alone refills the next three days of reminders.", "To check it worked: menu → **Settings** → **Notifications**. It should say how many reminders are scheduled over the next 3 days, and when the next one is.", "Try to open the app at least every couple of days, even briefly."], keywords: ["stopped", "ran out", "vacation", "away", "three days", "72 hours"], related: ["rem-none"] },
   { id: "rem-none-scheduled", cat: "reminders", q: "It says 'No reminders are currently due in the next 3 days'", a: "That means the app is working fine — there is genuinely nothing to remind you about in that window.", steps: ["This is normal if all your medications are *As needed*. Those never send reminders; they only track the hours between doses.", "It is also normal if your medications are set to specific days of the week, and none of those days fall in the next three days.", "It is also what you'll see if every medication is paused.", "If you expected a reminder, open the **Meds** tab, tap the medication, and check it is set to **Scheduled** with at least one time listed under *Schedule windows*."], keywords: ["no reminders", "none due", "empty", "zero"], related: ["rem-no-reminder-for-med"] },
   { id: "rem-paused-sim", cat: "reminders", q: "It says reminders are paused because of the beta date controls", a: "There is a testing box on Home that lets you pretend it is a different day. While that is on, reminders are switched off so your phone doesn't get alerts at the wrong real-world time.", steps: ["Go to **Home** and look near the top for a box labelled **Beta date controls**.", "Tap it to open it.", "Tap **Reset**.", "The date at the top of the screen goes back to today, and reminders start working again."], keywords: ["beta", "date controls", "simulated", "paused", "test date"], related: ["set-beta-date-controls"] },
-  { id: "rem-blocked", cat: "reminders", q: "It says notifications are blocked for ChemoWell", a: "Your phone is refusing notifications for this app. It has to be turned back on in your phone's own settings.", steps: ["Menu → **Settings** → **Notifications** → tap **Try again**.", "If nothing happens, your phone has stopped asking. Open your phone's own Settings, tap Apps, find ChemoWell, tap Notifications, and turn them on there.", "Come back to ChemoWell and open Settings again. It should now say **✓ Notifications are on**."], keywords: ["blocked", "denied", "refused", "permission"], related: ["rem-none"] },
-  { id: "rem-failed", cat: "reminders", q: "It says reminders couldn't be set on this device", a: "Something went wrong while arming the reminders. Your existing reminders are untouched — this only stops new ones being set.", steps: ["Menu → **Settings** → **Notifications** → tap **Try again**.", "If it fails again, close ChemoWell completely and open it again, then try once more.", "If it keeps failing, restart the phone and try again."], keywords: ["failed", "error", "couldn't set", "try again"], related: ["rem-none"] },
+  { id: "rem-blocked", cat: "reminders", q: "It says notifications are blocked for ChemoWell", a: "Notifications were refused for ChemoWell, and once that happens the app is not allowed to ask you again. They have to be switched back on where your browser or your phone keeps that setting — then ChemoWell can see the change. The steps are different depending on whether you are using ChemoWell in a browser or as an installed app.", steps: ["**In a web browser:** tap the padlock or ⓘ next to the web address at the top, find **Notifications**, and set it to **Allow**. Then open **Menu → Settings → Notifications** in ChemoWell and tap **Check again**.", "**In the installed app:** open your phone's own Settings, tap Apps, find ChemoWell, tap Notifications, and turn them on there. Then open **Menu → Settings → Notifications** in ChemoWell and tap **Try again**.", "Either way it should then say **✓ Notifications are on**. If it still says blocked, the setting has not saved yet — reload the page, or close and reopen the app, and look once more."], keywords: ["blocked", "denied", "refused", "permission"], related: ["rem-none"] },
+  { id: "rem-failed", cat: "reminders", q: "It says reminders couldn't be set on this device", a: "Something went wrong while arming the reminders. Your existing reminders are untouched — this only stops new ones being set. This message only appears in the installed app, which is the version that schedules reminders ahead with your phone.", steps: ["In the installed app: **Menu → Settings → Notifications** → tap **Try again**.", "If it fails again, close ChemoWell completely and open it again, then try once more.", "If it keeps failing, restart the phone and try again."], keywords: ["failed", "error", "couldn't set", "try again"], related: ["rem-none"] },
   { id: "rem-no-reminder-for-med", cat: "reminders", q: "One particular medication never reminds me", a: "Reminders only go out for medications set to **Scheduled** with real times on them. Several settings can also switch them off for that one medication.", steps: ["Open the **Meds** tab and tap that medication to open it.", "Check **Schedule type**. If it says *As needed*, it will never remind you — that mode only counts hours between doses. Change it to *Scheduled* if you want reminders.", "Check **Schedule windows**. There must be at least one time listed. Each row is one reminder.", "Check **Days taken**. If it's set to particular days of the week, or every few days, it only reminds on those days. If it's set to *As needed*, it never reminds and its missed doses are never flagged. (That same choice reads *No set days* when the medication's Schedule type is already *As needed*.)", "Check whether the medication is **Paused**. A paused medication is not tracked and sends nothing. Open it and tap **Resume** if that's wrong.", "Check **Treatment-day availability**. If it's set to only appear near your treatment day, or to be excluded around it, that also controls when it reminds you."], keywords: ["one medication", "specific", "not reminding", "no alert"], related: ["med-asneeded-vs-scheduled", "med-days-taken", "med-pause-resume", "med-treatment-availability"] },
   { id: "rem-appointment", cat: "reminders", q: "My appointment reminder never came", a: "Appointment reminders use the same phone settings as dose reminders, plus one setting on the appointment itself.", steps: ["Menu → **Calendar**. Find the appointment and open it.", "Check the reminder setting. If it says **No reminder**, that's why. Change it to *At the scheduled time*, *1 hour before*, *The morning of (9 AM)*, *1 day before*, or a custom lead time.", "Save the appointment.", "If it's set correctly and still didn't arrive, work through *\"I'm not getting any reminders at all\"* — it's the same phone permissions."], keywords: ["appointment", "calendar", "doctor visit", "reminder"], related: ["rem-none", "appt-reminder-choose"] },
   { id: "rem-checkin-time", cat: "reminders", q: "I want the daily check-in reminder at a different time", a: "There's one shared reminder time for the daily check-in, and it can only be set between 8 AM and 10 PM.", steps: ["Menu → **Settings** → **Home screen**.", "Make sure at least one of *Weight in daily check-in*, *Bowel movement in daily check-in*, or *Appetite in daily check-in* is switched on. The time field only appears once one of them is.", "Underneath, tap **Daily check-in reminder time** and pick a time.", "It asks once a day, about that day — it will not keep nagging you about yesterday."], note: "The check-in reminder is deliberately limited to daytime hours. Dose reminders are not — those fire at any hour.", keywords: ["check-in", "daily", "time", "overnight", "8am", "10pm"], related: ["vit-checkin-modal"] },
@@ -5861,19 +5861,39 @@ function renderTourLayer() {
   // render a slim banner docked under the header instead; "More" temporarily expands the full card.
   if (formStep && !tourExpanded) {
     return h('div', { id: 'tour-layer', style: { position: 'fixed', inset: '0', zIndex: '80', pointerEvents: 'none' } },
-      h('div', { id: 'tour-banner', role: 'status', 'aria-label': 'Guide: ' + step.title, style: { position: 'fixed', top: 'calc(8px + var(--safe-top))', left: '50%', transform: 'translateX(-50%)', width: 'min(94vw, 720px)', background: '#FFFFFF', border: '3px solid #2E7D4F', outline: '3px solid #2E7D4F', outlineOffset: '2px', borderRadius: '14px', padding: '6px 6px 6px 12px', boxShadow: '0 8px 24px rgba(86,28,4,0.22)', pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: '8px', ...tourGlowAnim() } },
-        h('div', { style: { flex: '1', minWidth: '0' } },
+      // THE FORWARD CONTROL IS A BUTTON NOW, AND THE TWO "SKIP"S NO LONGER LOOK ALIKE.
+      // Celine's walkthrough, 2026-12-07/08, reported the guide "stalls at step two". The advance
+      // logic was not broken -- driven at 390 and 1280 wide, tapping Meds moves 2 -> 3 correctly,
+      // and the Meds tab is hit-testable in both cases. What was broken is that a step which waits
+      // for a real tap had no VISIBLE way on. The only one was an 11.5px underlined "Skip this
+      // step" buried inside the text block, sitting a few pixels from a 12.5px bold button
+      // labelled "Skip" that ended the WHOLE guide: near-identical labels, opposite consequences,
+      // and the one you actually want was the smaller and fainter of the two. Anyone who did not
+      // spot it was parked on step 2 of 10 with no apparent exit -- which is exactly what was
+      // reported, and would have happened to real users too.
+      //
+      // "Next" rather than "Skip this step" because it is the honest word: tapping Meds and
+      // tapping this land on the SAME step, so nothing is being skipped. And the whole-guide
+      // escape is "Skip guide", matching the label the full card has always used, so the two
+      // controls no longer share a word.
+      //
+      // Two rows rather than one. Three 44px controls plus the instruction do not fit on one line
+      // at 320px without crushing the text to a few characters per line, and the instruction is
+      // the thing the step exists to say.
+      h('div', { id: 'tour-banner', role: 'status', 'aria-label': 'Guide: ' + step.title, style: { position: 'fixed', top: 'calc(8px + var(--safe-top))', left: '50%', transform: 'translateX(-50%)', width: 'min(94vw, 720px)', background: '#FFFFFF', border: '3px solid #2E7D4F', outline: '3px solid #2E7D4F', outlineOffset: '2px', borderRadius: '14px', padding: '8px 10px', boxShadow: '0 8px 24px rgba(86,28,4,0.22)', pointerEvents: 'auto', display: 'flex', flexDirection: 'column', gap: '7px', ...tourGlowAnim() } },
+        h('div', { style: { minWidth: '0' } },
           h('div', { style: { fontSize: '12px', fontWeight: '700', color: '#A83D0F', letterSpacing: '0.06em' } }, 'GUIDE · ' + (state.tourStep + 1) + ' OF ' + TOUR_STEPS.length),
-          h('div', { style: { fontSize: '13px', fontWeight: '600', color: '#2A2127', lineHeight: '1.3' } }, step.short),
-          // v28 (Aaron-requested): a step that waits for a real tap (Add a medication, save a
-          // medication, etc.) previously had no way past it except doing that exact action or ending
-          // the whole guide -- which meant replaying the tour to show someone else around forced them
-          // to add another medication just to get past this step. This lets any run, first-time or
-          // replay, move on without performing the action.
-          step.wait ? h('button', { onClick: advanceTour, style: { marginTop: '3px', padding: '0', background: 'none', color: '#A83D0F', fontSize: '11.5px', fontWeight: '700', textDecoration: 'underline', cursor: 'pointer' } }, 'Skip this step') : null
+          h('div', { style: { fontSize: '13px', fontWeight: '600', color: '#2A2127', lineHeight: '1.3' } }, step.short)
         ),
-        h('button', { onClick: () => { tourExpanded = true; setState({}); }, 'aria-label': 'Show the full guide step', style: { flexShrink: '0', minHeight: '44px', padding: '0 12px', borderRadius: '11px', background: 'rgba(191,76,26,0.10)', color: '#A83D0F', fontSize: '12.5px', fontWeight: '800' } }, 'More'),
-        h('button', { onClick: endTour, 'aria-label': 'Skip guide', style: { flexShrink: '0', minHeight: '44px', padding: '0 10px', borderRadius: '11px', background: 'transparent', color: '#6D5247', fontSize: '12.5px', fontWeight: '700' } }, 'Skip')
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
+          h('button', { onClick: () => { tourExpanded = true; setState({}); }, 'aria-label': 'Show the full guide step', style: { flexShrink: '0', minHeight: '44px', padding: '0 14px', borderRadius: '11px', background: 'rgba(191,76,26,0.10)', color: '#A83D0F', fontSize: '12.5px', fontWeight: '800', cursor: 'pointer' } }, 'More'),
+          h('div', { style: { flex: '1' } }),
+          h('button', { onClick: endTour, 'aria-label': 'Skip the rest of the guide', 'data-tour-end': 'true', style: { flexShrink: '0', minHeight: '44px', padding: '0 12px', borderRadius: '11px', background: 'transparent', color: '#6D5247', fontSize: '12.5px', fontWeight: '700', cursor: 'pointer' } }, 'Skip guide'),
+          // v28's reason for this control standing at all, kept because it is still the reason:
+          // replaying the tour to show somebody else around must not force you to add another
+          // medication just to get past this step.
+          step.wait ? h('button', { onClick: advanceTour, 'data-tour-next': 'true', style: { flexShrink: '0', minHeight: '44px', padding: '0 18px', borderRadius: '11px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '13px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)', cursor: 'pointer' } }, 'Next') : null
+        )
       )
     );
   }
@@ -9459,6 +9479,23 @@ function renderMedicationManager(now) {
       h('button', { onClick: () => openMedicationEditor(null), 'data-tour': 'meds-add', style: { flexShrink: '0', minHeight: '44px', padding: '0 12px', display: 'inline-flex', alignItems: 'center', gap: '5px', borderRadius: '11px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '12.5px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)' } }, appIcon('plus', 16), 'Add')
     ),
     renderMedicationEditor(),
+    // Celine's walkthrough, 2026-12-07/08: "The Meds tab has no empty state." Home has had one
+    // since v20 -- a dashed card reading "No medications yet" over one primary button -- and this
+    // screen had a header, a sentence about where configuration is stored, and a 12.5px "Add" in
+    // the top corner. That matters more here than anywhere else in the app, because step 2 of the
+    // welcome guide SENDS every brand-new person to exactly this screen: the first screen the app
+    // tells a new user to open was the one that looked broken.
+    //
+    // Two conditions beyond "no medications", both deliberate. Not while the editor is open --
+    // the guide's next two steps open it right here, and an empty-state card above a half-filled
+    // form is the app asking for something it is already being given. And not when the list is
+    // empty only because everything in it was REMOVED: that screen carries the "Removed
+    // medications" section, so it is not bare, and "No medications yet" would be false on it.
+    (!sortedMeds.length && !archivedList.length && !state.medEditor) ? h('section', { 'data-meds-empty': 'true', style: { background: '#FFFFFF', border: '1.5px dashed rgba(200,83,32,0.35)', borderRadius: '18px', padding: '22px 18px', textAlign: 'center' } },
+      h('div', { style: { ...TYPE.title, color: '#A83D0F', marginBottom: '5px' } }, 'No medications yet'),
+      h('div', { style: { fontSize: '13px', color: '#554A52', lineHeight: '1.5', marginBottom: '13px' } }, 'Add the first medication to start tracking doses, schedules, and safety limits.'),
+      h('button', { onClick: () => openMedicationEditor(null), style: { minHeight: '44px', padding: '0 20px', borderRadius: '12px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '14px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)', cursor: 'pointer' } }, '+ Add your first medication')
+    ) : null,
     homeOrderSection,
     // ONLY when at least one medication actually carries a line. This app has no default
     // medication list and the table is supportive-care drugs, so "no medication is recognised" is a
@@ -9905,7 +9942,7 @@ function renderNotesView(now) {
   ];
 }
 
-const APP_VERSION = 'app-v95';
+const APP_VERSION = 'app-v96';
 
 // ---- WHAT'S NEW ------------------------------------------------------------------------------
 //
@@ -9928,7 +9965,13 @@ const APP_VERSION = 'app-v95';
 // that are meant for it: README.md's version-history table, outputs/ for the chain reports, and
 // the commit messages. This array is the only one of the four a patient reads.
 const CHANGELOG = [
-  { v: 'app-v95', date: 'Nov 14, 2026', title: 'The time field stays open',
+  { v: 'app-v96', date: 'Dec 8, 2026', title: 'Easier to get started',
+    points: [
+      'The Meds tab now shows you how to add your first medication instead of looking empty.',
+      'Every step of the welcome guide has a Next button, so you can\u2019t get stuck on one.',
+      'If notifications are blocked, Settings now says how to allow them and has a Check again button.',
+    ] },
+  { v: 'app-v95', date: 'Dec 2, 2026', title: 'The time field stays open',
     points: [
       'Logging two doses in a row, the second one\u2019s time could close itself while you were setting it. It stays open now.',
       'Nothing about how doses are recorded has changed.',
@@ -13359,6 +13402,16 @@ async function requestNotifPermission() {
   }
 }
 
+// Set by "Check again" when the answer is STILL "denied", so a tap that changes nothing says so
+// instead of looking dead. A module-level flag rather than a state key on purpose: it is not a
+// dismissible layer, so it has no business in `backLayerKeys` or in liveEditingSurfaceOpen()'s
+// guard, and putting it there would have cost the v95 completeness check an exemption for nothing.
+let notifRecheckedStillBlocked = false;
+function notifRecheck() {
+  notifRecheckedStillBlocked = ('Notification' in window) && Notification.permission === 'denied';
+  setState({});
+}
+
 // v24 (Aaron-reported: no way to tell if notification permission was ever granted, or to retry
 // after dismissing/denying the one-time browser prompt): visible status + action for Settings.
 // Native build has its own OS-level permission surface and doesn't need this.
@@ -13374,9 +13427,25 @@ function notifPermissionStatusBlock() {
     return h('div', { style: { marginTop: '10px', display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12.5px', fontWeight: '700', color: '#2E7D4F', background: 'rgba(46,125,79,0.10)', padding: '3px 10px', borderRadius: '99px' } }, '✓ Notifications are on');
   }
   if (perm === 'denied') {
+    // Celine's walkthrough, 2026-12-07/08: "they show as blocked on the web version, and there's
+    // no toggle to fix it." She was right, and the app was ALSO claiming to have one -- Help's
+    // "It says notifications are blocked" entry said to tap "Try again" in Settings, and that
+    // button exists only in renderNativeNotifStatusCard(), i.e. only in the installed app. Every
+    // beta tester today is in a browser, where this branch rendered two sentences and no control.
+    //
+    // THE HONEST CONTROL IS NOT A RETRY OF THE PROMPT. A page cannot re-request once it has been
+    // refused -- that is the whole point of the refusal, and the native "Try again" works only
+    // because Android's permission model allows it. What a browser DOES do is update
+    // Notification.permission the moment the person allows it in site settings, and nothing on
+    // this screen noticed until something else happened to re-render: the app sat there saying
+    // "blocked" after they had already fixed it. So this re-READS the answer, and is labelled for
+    // what it does. Two surfaces, two verbs, both true -- rather than one comfortable word that
+    // is a lie on the surface most people are using.
     return h('div', { style: { marginTop: '10px' } },
       h('div', { style: { fontSize: '12.5px', fontWeight: '700', color: '#A5443C' } }, 'Notifications are blocked for this app'),
-      h('div', { style: { fontSize: '12px', color: '#6D5247', marginTop: '3px', lineHeight: '1.4' } }, 'To turn them back on, open your browser’s site settings for this page, allow notifications, then reload.')
+      h('div', { style: { fontSize: '12px', color: '#6D5247', marginTop: '3px', lineHeight: '1.4' } }, 'This one has to be changed in your browser — once notifications are refused, the app is not allowed to ask again. Tap the padlock or ⓘ beside the web address at the top of your browser, find Notifications, and set it to Allow. Then come back here and tap Check again.'),
+      h('button', { onClick: notifRecheck, 'data-notif-recheck': 'true', style: { marginTop: '9px', minHeight: '44px', padding: '0 16px', borderRadius: '11px', background: 'rgba(200,83,32,0.10)', border: '1px solid rgba(200,83,32,0.30)', color: '#A83D0F', fontSize: '13px', fontWeight: '800', cursor: 'pointer' } }, 'Check again'),
+      notifRecheckedStillBlocked ? h('div', { 'data-notif-recheck-result': 'true', style: { fontSize: '12px', color: '#A5443C', fontWeight: '700', marginTop: '6px', lineHeight: '1.4' } }, 'Still blocked. Either the browser setting has not been changed yet, or this browser needs the page reloaded before it takes effect.') : null
     );
   }
   return h('div', { style: { marginTop: '10px' } },
@@ -14362,6 +14431,15 @@ if (typeof window !== 'undefined') {
     // fix was to move the whole block down here, after which the sentence describing the problem
     // was describing a file that no longer existed. The getter stays because it costs nothing and
     // keeps this hook correct if the block is ever moved back up; the position above is the guard.
+    // app-v96. The three Celine-reported surfaces, read through the SHIPPED code rather than
+    // re-derived: the guide's own step index and the forward control's existence, the Meds empty
+    // state's condition, and the notification block's branch. `guideWaitStep` answers "is this a
+    // step that waits for a real tap", which is the class the missing button belonged to -- so the
+    // suite asserts the button exists for EVERY such step, not just for step 2 of 10.
+    tourStepNow: () => state.tourStep,
+    tourStepCount: () => TOUR_STEPS.length,
+    guideWaitSteps: () => TOUR_STEPS.map((st, i) => (st && st.short) ? i : -1).filter(i => i >= 0),
+    notifRecheckSource: () => String(notifRecheck),
     get version() { return APP_VERSION; } };
   window.__whatsNewTest = { latest: whatsNewLatest, all: () => CHANGELOG, shouldShow: whatsNewShouldShow, key: WHATS_NEW_KEY, olderUnseen: whatsNewOlderUnseenCount, firstEver: () => whatsNewFirstEver };
   // The temperature thresholds, so a suite can check that the line DRAWN on the chart carries
