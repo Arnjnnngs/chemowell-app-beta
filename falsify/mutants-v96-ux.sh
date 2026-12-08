@@ -200,3 +200,46 @@ assert s.count(old)==1
 io.open(p,'w',encoding='utf-8').write(s.replace(old,new))
 MUT
 }
+
+# ---- The Designer pass's own fixes. Added after the first sweep, because the empty state created
+# ---- two problems of its own that only a screenshot showed, and a fix nobody can falsify is a
+# ---- fix nobody can keep.
+
+MUTANT_DESC_15="the corner Add comes back beside the empty state -- two buttons, one job"
+mutant_15() {
+  python3 - <<'MUT'
+import io
+p='index.html'; s=io.open(p,encoding='utf-8').read()
+old = "      medsEmpty ? null : h('button', { onClick: () => openMedicationEditor(null), 'data-tour': 'meds-add',"
+new = "      h('button', { onClick: () => openMedicationEditor(null), 'data-tour': 'meds-add',"
+assert s.count(old)==1
+io.open(p,'w',encoding='utf-8').write(s.replace(old,new))
+MUT
+}
+
+MUTANT_DESC_16="the empty screen describes reviewing, editing and removing a list that is not there"
+mutant_16() {
+  python3 - <<'MUT'
+import io
+p='index.html'; s=io.open(p,encoding='utf-8').read()
+old = "        medsEmpty ? null : h('div', { 'data-meds-blurb': 'true',"
+new = "        h('div', { 'data-meds-blurb': 'true',"
+assert s.count(old)==1
+io.open(p,'w',encoding='utf-8').write(s.replace(old,new))
+MUT
+}
+
+MUTANT_DESC_17="the guide's step-3 target disappears on a brand-new phone"
+# The regression the Designer fix risks, and the one that would hurt the exact person the guide is
+# for: remove the corner Add on an empty screen WITHOUT moving the hook, and step 3 highlights
+# nothing for every first-time user.
+mutant_17() {
+  python3 - <<'MUT'
+import io
+p='index.html'; s=io.open(p,encoding='utf-8').read()
+old = """      h('button', { onClick: () => openMedicationEditor(null), 'data-tour': 'meds-add', style: { minHeight: '44px', padding: '0 20px', borderRadius: '12px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '14px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)', cursor: 'pointer' } }, '+ Add your first medication')"""
+new = """      h('button', { onClick: () => openMedicationEditor(null), style: { minHeight: '44px', padding: '0 20px', borderRadius: '12px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '14px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)', cursor: 'pointer' } }, '+ Add your first medication')"""
+assert s.count(old)==1
+io.open(p,'w',encoding='utf-8').write(s.replace(old,new))
+MUT
+}

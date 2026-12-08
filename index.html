@@ -9469,14 +9469,17 @@ function renderMedicationManager(now) {
       ) : null
     );
   });
+  // Computed once and read three times below, so the header, the corner button and the empty
+  // state cannot drift into disagreeing about whether this screen is empty.
+  const medsEmpty = !sortedMeds.length && !archivedList.length && !state.medEditor;
   return [
     h('section', { style: { display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px' } },
       h('div', null,
         h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', color: '#A83D0F' } }, appIcon('pill', 19), h('span', { style: { ...TYPE.label } }, 'Medication management')),
         h('h1', { style: { ...TYPE.display, color: '#2A2127', marginTop: '5px' } }, 'Meds'),
-        h('div', { style: { ...TYPE.caption, color: '#554A52', marginTop: '5px', maxWidth: '470px', lineHeight: '1.4' } }, 'Review, add, edit, or remove the active medication list. Configuration is stored on this device; dose history stays intact.')
+        medsEmpty ? null : h('div', { 'data-meds-blurb': 'true', style: { ...TYPE.caption, color: '#554A52', marginTop: '5px', maxWidth: '470px', lineHeight: '1.4' } }, 'Review, add, edit, or remove the active medication list. Configuration is stored on this device; dose history stays intact.')
       ),
-      h('button', { onClick: () => openMedicationEditor(null), 'data-tour': 'meds-add', style: { flexShrink: '0', minHeight: '44px', padding: '0 12px', display: 'inline-flex', alignItems: 'center', gap: '5px', borderRadius: '11px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '12.5px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)' } }, appIcon('plus', 16), 'Add')
+      medsEmpty ? null : h('button', { onClick: () => openMedicationEditor(null), 'data-tour': 'meds-add', style: { flexShrink: '0', minHeight: '44px', padding: '0 12px', display: 'inline-flex', alignItems: 'center', gap: '5px', borderRadius: '11px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '12.5px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)' } }, appIcon('plus', 16), 'Add')
     ),
     renderMedicationEditor(),
     // Celine's walkthrough, 2026-12-07/08: "The Meds tab has no empty state." Home has had one
@@ -9491,10 +9494,10 @@ function renderMedicationManager(now) {
     // form is the app asking for something it is already being given. And not when the list is
     // empty only because everything in it was REMOVED: that screen carries the "Removed
     // medications" section, so it is not bare, and "No medications yet" would be false on it.
-    (!sortedMeds.length && !archivedList.length && !state.medEditor) ? h('section', { 'data-meds-empty': 'true', style: { background: '#FFFFFF', border: '1.5px dashed rgba(200,83,32,0.35)', borderRadius: '18px', padding: '22px 18px', textAlign: 'center' } },
+    medsEmpty ? h('section', { 'data-meds-empty': 'true', style: { background: '#FFFFFF', border: '1.5px dashed rgba(200,83,32,0.35)', borderRadius: '18px', padding: '22px 18px', textAlign: 'center' } },
       h('div', { style: { ...TYPE.title, color: '#A83D0F', marginBottom: '5px' } }, 'No medications yet'),
       h('div', { style: { fontSize: '13px', color: '#554A52', lineHeight: '1.5', marginBottom: '13px' } }, 'Add the first medication to start tracking doses, schedules, and safety limits.'),
-      h('button', { onClick: () => openMedicationEditor(null), style: { minHeight: '44px', padding: '0 20px', borderRadius: '12px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '14px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)', cursor: 'pointer' } }, '+ Add your first medication')
+      h('button', { onClick: () => openMedicationEditor(null), 'data-tour': 'meds-add', style: { minHeight: '44px', padding: '0 20px', borderRadius: '12px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '14px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)', cursor: 'pointer' } }, '+ Add your first medication')
     ) : null,
     homeOrderSection,
     // ONLY when at least one medication actually carries a line. This app has no default
@@ -13444,7 +13447,7 @@ function notifPermissionStatusBlock() {
     return h('div', { style: { marginTop: '10px' } },
       h('div', { style: { fontSize: '12.5px', fontWeight: '700', color: '#A5443C' } }, 'Notifications are blocked for this app'),
       h('div', { style: { fontSize: '12px', color: '#6D5247', marginTop: '3px', lineHeight: '1.4' } }, 'This one has to be changed in your browser — once notifications are refused, the app is not allowed to ask again. Tap the padlock or ⓘ beside the web address at the top of your browser, find Notifications, and set it to Allow. Then come back here and tap Check again.'),
-      h('button', { onClick: notifRecheck, 'data-notif-recheck': 'true', style: { marginTop: '9px', minHeight: '44px', padding: '0 16px', borderRadius: '11px', background: 'rgba(200,83,32,0.10)', border: '1px solid rgba(200,83,32,0.30)', color: '#A83D0F', fontSize: '13px', fontWeight: '800', cursor: 'pointer' } }, 'Check again'),
+      h('button', { onClick: notifRecheck, 'data-notif-recheck': 'true', style: { marginTop: '9px', minHeight: '44px', padding: '0 16px', borderRadius: '11px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '13px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)', cursor: 'pointer' } }, 'Check again'),
       notifRecheckedStillBlocked ? h('div', { 'data-notif-recheck-result': 'true', style: { fontSize: '12px', color: '#A5443C', fontWeight: '700', marginTop: '6px', lineHeight: '1.4' } }, 'Still blocked. Either the browser setting has not been changed yet, or this browser needs the page reloaded before it takes effect.') : null
     );
   }

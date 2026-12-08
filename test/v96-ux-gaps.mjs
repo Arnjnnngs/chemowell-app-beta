@@ -208,6 +208,9 @@ console.log('\n1. The welcome guide: a visible way forward on every step that wa
   await gotoTab(page, 'Meds');
   await page.waitForTimeout(450);
   ok('1.12 tapping the real Meds tab still advances the guide', (await step(page)) === 2, 'step index ' + (await step(page)));
+  ok('1.12b and the step it lands on has something to highlight on an EMPTY Meds screen',
+    (await page.locator('[data-tour="meds-add"]').count()) === 1,
+    'this is the brand-new-user path: no medications, step 3 points at the Add control');
   await ctx.close();
 }
 {
@@ -230,6 +233,21 @@ console.log('\n2. The Meds tab tells a new user what to do');
   ok('2.1 with no medications the Meds tab has an empty state', (await page.locator('[data-meds-empty]').count()) === 1);
   const h = await minH(page, '[data-meds-empty] button');
   ok('2.2 its button clears the 44px touch floor', h >= 44, h + 'px');
+  // ONE Add control on an empty screen, not two. The first build of this release left the corner
+  // "+ Add" in place beside the empty state's "+ Add your first medication": two solid-orange
+  // buttons an inch apart doing the same thing, which the 320px screenshot showed and no numeric
+  // check could.
+  ok('2.8 exactly one control carries the guide\u2019s Add target', (await page.locator('[data-tour="meds-add"]').count()) === 1,
+    String(await page.locator('[data-tour="meds-add"]').count()));
+  // AND THAT CONTROL IS THE BIG ONE. The guide's step 3 highlights whatever carries this hook, and
+  // on a brand-new phone that is this screen. Highlighting a 12.5px corner button when a
+  // full-width one is on the same screen is the worse of the two.
+  ok('2.9 and it is the empty state\u2019s own button', (await page.locator('[data-meds-empty] [data-tour="meds-add"]').count()) === 1);
+  // "Review, add, edit, or remove the active medication list ... dose history stays intact" is
+  // false in every clause on a screen with no medications and no history. The v72 audit's finding
+  // about a notice printed over nothing, which this file already carries twice.
+  ok('2.10 the screen does not describe managing a list that does not exist',
+    (await page.locator('[data-meds-blurb]').count()) === 0);
   await page.locator('[data-meds-empty] button').first().click();
   await page.waitForTimeout(450);
   ok('2.3 its button opens the medication editor', (await page.locator('[data-tour="med-editor"]').count()) === 1);
@@ -241,6 +259,9 @@ console.log('\n2. The Meds tab tells a new user what to do');
   await gotoTab(page, 'Meds');
   await page.waitForTimeout(600);
   ok('2.5 with a medication there is no empty state', (await page.locator('[data-meds-empty]').count()) === 0);
+  ok('2.5b and the description comes back, because now it is true', (await page.locator('[data-meds-blurb]').count()) === 1);
+  ok('2.5c with the Add target still unambiguous', (await page.locator('[data-tour="meds-add"]').count()) === 1,
+    String(await page.locator('[data-tour="meds-add"]').count()));
   await ctx.close();
 }
 {
@@ -265,14 +286,13 @@ console.log('\n3. Blocked notifications have a way out, and Help names it correc
   const h = await minH(page, '[data-notif-recheck]');
   ok('3.2 it clears the 44px touch floor', h >= 44, h + 'px');
   ok('3.3 nothing claims success yet', (await page.locator('[data-notif-recheck-result]').count()) === 0);
-  await page.locator('[data-notif-recheck]').click();
-  await page.waitForTimeout(300);
+  const recheck = page.locator('[data-notif-recheck]');
+  if (await recheck.count()) { await recheck.click(); await page.waitForTimeout(300); }
   ok('3.4 tapping it while still blocked says so rather than looking dead', (await page.locator('[data-notif-recheck-result]').count()) === 1);
 
   // THE PATH THE CONTROL EXISTS FOR: they allowed it in site settings, and the app has to notice.
   await page.evaluate(() => { window.__perm = 'granted'; });
-  await page.locator('[data-notif-recheck]').click();
-  await page.waitForTimeout(350);
+  if (await recheck.count()) { await recheck.click(); await page.waitForTimeout(350); }
   ok('3.5 once the browser allows it, the control is replaced by the settled state',
     (await page.locator('[data-notif-recheck]').count()) === 0);
   const txt = await page.evaluate(() => document.getElementById('root').innerText);
