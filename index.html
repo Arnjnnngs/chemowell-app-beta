@@ -14431,16 +14431,17 @@ if (typeof window !== 'undefined') {
     // fix was to move the whole block down here, after which the sentence describing the problem
     // was describing a file that no longer existed. The getter stays because it costs nothing and
     // keeps this hook correct if the block is ever moved back up; the position above is the guard.
-    // app-v96. The three Celine-reported surfaces, read through the SHIPPED code rather than
-    // re-derived: the guide's own step index and the forward control's existence, the Meds empty
-    // state's condition, and the notification block's branch. `guideWaitStep` answers "is this a
-    // step that waits for a real tap", which is the class the missing button belonged to -- so the
-    // suite asserts the button exists for EVERY such step, not just for step 2 of 10.
+    get version() { return APP_VERSION; } };
+  // app-v96. The guide's own step table, read through the SHIPPED array rather than re-derived in
+  // the suite. `waitSteps` is the one that matters: it answers "which steps wait for a real tap",
+  // which is the CLASS the missing forward button belonged to. A suite that hard-coded "step 2"
+  // would pass the day somebody adds an eleventh step that waits for a tap and forgets the button
+  // -- which is precisely how the 1s-tick guard list got missed eight times.
+  window.__v96Test = {
     tourStepNow: () => state.tourStep,
     tourStepCount: () => TOUR_STEPS.length,
-    guideWaitSteps: () => TOUR_STEPS.map((st, i) => (st && st.short) ? i : -1).filter(i => i >= 0),
-    notifRecheckSource: () => String(notifRecheck),
-    get version() { return APP_VERSION; } };
+    waitSteps: () => TOUR_STEPS.map((st, i) => (st && st.short) ? i : -1).filter(i => i >= 0),
+    notifRecheckSource: () => String(notifRecheck) };
   window.__whatsNewTest = { latest: whatsNewLatest, all: () => CHANGELOG, shouldShow: whatsNewShouldShow, key: WHATS_NEW_KEY, olderUnseen: whatsNewOlderUnseenCount, firstEver: () => whatsNewFirstEver };
   // The temperature thresholds, so a suite can check that the line DRAWN on the chart carries
   // the number the app COLOURS from, rather than pattern-matching text that happens to sit

@@ -1,0 +1,352 @@
+// v96-ux-gaps.mjs — THE THREE DEFECTS CELINE'S WALKTHROUGH FOUND, PLUS THE TWO THAT DID NOT
+// REPRODUCE, SO THEY CANNOT START.
+//
+// Celine (Grok) walked the live beta on 2026-12-07/08 with placeholder data and reported seven
+// things. Three were real. Two were not, and the measurements that showed they were not are
+// written here as standing checks rather than left in a note, because "I measured it once and it
+// was fine" is how app-v94's Rule 7 list ended up describing three defects that had been fixed for
+// weeks. A measurement in a suite stays true or goes red; a measurement in prose just ages.
+//
+// WHAT THIS SUITE ASSERTS THAT THE OTHERS CANNOT:
+//
+// 1. THE GUIDE'S FORWARD CONTROL, FOR THE WHOLE CLASS. The reported symptom was "stalls at step
+//    two", and step two is not the bug -- the bug is that any step which waits for a real tap had
+//    no visible way on. So this reads `guideWaitSteps` out of the shipped TOUR_STEPS and requires
+//    the Next button on EVERY one of them. A check written against step 2 alone would pass the day
+//    somebody adds a tenth step that waits for a tap and forgets.
+//
+// 2. THE MEDS EMPTY STATE, AND ITS THREE SUPPRESSIONS. An empty state is easy to add and easy to
+//    show in the wrong place. The interesting assertions are the negative ones: not while the
+//    editor is open, not when the list is empty only because everything was removed, not when
+//    there is a medication. Each of those is a sentence the app would otherwise be printing about
+//    something that is not true.
+//
+// 3. THE NOTIFICATION BLOCKED STATE, TIED TO ITS OWN HELP TEXT. The defect was not only a missing
+//    control -- it was Help naming a control that did not exist on the surface the reader was on.
+//    So check 3.6 requires the FAQ's browser step and the real button to carry the SAME WORDS. A
+//    copy check that reads only the FAQ, or only the button, cannot see a disagreement between
+//    them, and a disagreement between them is the defect.
+//
+// Run: env -u HTTPS_PROXY -u https_proxy -u HTTP_PROXY -u http_proxy node test/v96-ux-gaps.mjs
+import { createRequire } from 'node:module';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+const require = createRequire(import.meta.url);
+const { chromium } = (() => {
+  const _p = require('node:path');
+  for (const c of ['playwright', '/opt/node-tools/node_modules/playwright',
+    _p.join(_p.dirname(process.execPath), '..', 'lib', 'node_modules', 'playwright'),
+    '/opt/node22/lib/node_modules/playwright']) { try { return require(c); } catch (e) {} }
+  throw new Error('playwright not found');
+})();
+for (const v of ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy'])
+  if (process.env[v]) { console.log('  FAIL  ' + v + ' is set'); process.exit(3); }
+
+const argv = process.argv.slice(2);
+const arg = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : null; };
+const BASE_IN = process.env.FALSIFY_BASE || arg('--base');
+const APP_FILE = arg('--file') || new URL('../index.html', import.meta.url).pathname;
+
+const FROZEN = Date.UTC(2026, 11, 8, 17, 3, 0);
+const freeze = `(() => { const F = ${FROZEN}; const R = Date;
+  function D(...a) { return a.length ? new R(...a) : new R(F); }
+  D.prototype = R.prototype; D.now = () => F; D.UTC = R.UTC; D.parse = R.parse;
+  Object.setPrototypeOf(D, R); window.Date = D; })()`;
+
+const ONE_MED = [{ id: 'bp1', name: 'Blood pressure dose', type: 'win', schemaV: 2, quickLog: true,
+  doses: [{ label: '10 mg', mg: 10 }], windows: [{ start: 17, end: 21, name: 'Daily' }] }];
+
+let server = null, BASE = BASE_IN;
+if (!BASE) {
+  const root = path.dirname(APP_FILE);
+  server = http.createServer((req, res) => {
+    const f = path.join(root, decodeURIComponent(req.url.split('?')[0]) === '/' ? 'index.html' : decodeURIComponent(req.url.split('?')[0]));
+    fs.readFile(f, (e, data) => {
+      if (e) { res.writeHead(404); res.end('no'); return; }
+      const ext = path.extname(f);
+      res.writeHead(200, { 'Content-Type': ext === '.html' ? 'text/html' : ext === '.js' ? 'text/javascript' : 'application/octet-stream' });
+      res.end(data);
+    });
+  }).listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  BASE = 'http://127.0.0.1:' + server.address().port + '/index.html';
+}
+
+// A CRASH MUST READ AS A FAILURE, NOT AS NOTHING -- v94's and v95's lesson both. A suite that dies
+// with an uncaught timeout prints no checks line and no failure list, which looks far more like
+// "did not run" than like "found a defect", and the v93 corpus lost a mutant to exactly that.
+const fails = [];
+let checks = 0;
+const bail = (what) => (err) => {
+  console.log('  FAIL  the suite ' + what + ': ' + (err && err.message || err));
+  console.log('');
+  console.log((checks + 1) + ' checks: ' + (checks - fails.length) + ' passed, ' + (fails.length + 1) + ' failed');
+  console.log('\nFAILURES:');
+  fails.forEach(f => console.log('  - ' + f));
+  console.log('  - ' + what + ': ' + (err && err.message || err));
+  process.exit(1);
+};
+process.on('uncaughtException', bail('threw'));
+process.on('unhandledRejection', bail('rejected a promise'));
+const ok = (label, cond, detail) => {
+  checks++;
+  if (cond) { console.log('  ok    ' + label); return true; }
+  fails.push(label + (detail ? ' — ' + detail : ''));
+  console.log('  FAIL  ' + label + (detail ? ' — ' + detail : ''));
+  return false;
+};
+
+const b = await chromium.launch();
+// `perm` seeds a MUTABLE getter so a scenario can flip the browser's answer mid-run, which is the
+// only way to test the "they fixed it in site settings, does the app notice" path -- the actual
+// reason the Check again control exists.
+async function open({ meds = ONE_MED, archived = {}, tourDone = true, perm = null, width = 390, profiles = 1 } = {}) {
+  const ctx = await b.newContext({ viewport: { width, height: 860 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, timezoneId: 'UTC' });
+  await ctx.route('**/*', (route) => {
+    const u = route.request().url();
+    if (u.startsWith('http://127.0.0.1')) return route.continue();
+    if (u.includes('cdn.jsdelivr.net')) return route.fulfill({ status: 200, contentType: 'application/javascript', body: '/* stubbed */' });
+    return route.abort();
+  });
+  await ctx.addInitScript(freeze);
+  const page = await ctx.newPage();
+  const list = profiles === 2
+    ? [{ id: 'p1', name: 'Aaron', createdAt: 1 }, { id: 'p2', name: 'Sam', createdAt: 2 }]
+    : [{ id: 'p1', name: 'Aaron', createdAt: 1 }];
+  await page.addInitScript(`(() => {
+    const P = 'chemowell-app-p-p1-';
+    localStorage.setItem('chemowell-app-profiles-v1', JSON.stringify({ list: ${JSON.stringify(list)}, activeId: 'p1' }));
+    localStorage.setItem('chemowell-app-license-v1', JSON.stringify({ tier: 'free' }));
+    // A 'sex' value is not optional in a fixture: without it needsProfileCompletion() puts a card on
+    // Home that swallows navigation, and every nav-driven check below silently tests nothing.
+    // v95 lost a mutant to that exact omission.
+    localStorage.setItem(P + 'prefs-v1', JSON.stringify({ patientName: 'Aaron', onboarded: true, treatmentType: 'chemo', sex: 'other', tourDone: ${tourDone} }));
+    localStorage.setItem(P + 'med-v1', JSON.stringify({ version: 2, archivedMeds: ${JSON.stringify(archived)}, meds: ${JSON.stringify(meds)} }));
+    localStorage.setItem(P + 'entries-v1', '[]');
+    ${perm ? `window.__perm = ${JSON.stringify(perm)};
+    try { Object.defineProperty(Notification, 'permission', { configurable: true, get: () => window.__perm }); } catch (e) {}` : ''}
+  })()`);
+  await page.goto(BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1100);
+  for (const label of ['Got it', 'Close']) {
+    const btn = page.locator(`button:has-text("${label}")`).first();
+    if (await btn.count() && await btn.isVisible().catch(() => false)) { await btn.click(); await page.waitForTimeout(250); break; }
+  }
+  return { ctx, page };
+}
+const step = (page) => page.evaluate(() => window.__v96Test.tourStepNow());
+const minH = (page, sel) => page.evaluate((s) => {
+  const el = document.querySelector(s);
+  return el ? Math.round(el.getBoundingClientRect().height) : -1;
+}, sel);
+const gotoTab = (page, name) => page.getByRole('button', { name, exact: true }).click();
+const settings = async (page) => {
+  await page.locator('[data-tour="menu-btn"]').click();
+  await page.waitForTimeout(350);
+  await page.locator('#app-drawer button:has-text("Settings")').first().click();
+  await page.waitForTimeout(550);
+};
+
+// ---- 1. THE GUIDE'S FORWARD CONTROL ----------------------------------------------------------
+console.log('\n1. The welcome guide: a visible way forward on every step that waits for a tap');
+{
+  const { ctx, page } = await open({ meds: [], tourDone: false });
+  const total = await page.evaluate(() => window.__v96Test.tourStepCount());
+  const waitSteps = await page.evaluate(() => window.__v96Test.waitSteps());
+  ok('1.1 the guide opens on the first step', (await step(page)) === 0, 'step index ' + (await step(page)));
+  ok('1.2 the shipped guide has steps that wait for a real tap', waitSteps.length >= 1, JSON.stringify(waitSteps));
+
+  // THE CLASS ASSERTION. Walk the guide from the top, and at every wait step require the forward
+  // button. Driving it forward rather than setting the index by hand, so the step the user would
+  // actually be looking at is the one measured.
+  const missing = [];
+  const tooSmall = [];
+  let guard = 0;
+  while ((await step(page)) !== null && guard++ < total + 4) {
+    const i = await step(page);
+    if (waitSteps.includes(i)) {
+      const next = page.locator('[data-tour-next]');
+      if (!(await next.count()) || !(await next.first().isVisible().catch(() => false))) { missing.push(i); }
+      else {
+        const hh = await minH(page, '[data-tour-next]');
+        if (hh < 44) tooSmall.push(i + ':' + hh + 'px');
+      }
+    }
+    // Advance by whatever the step offers, exactly as a person would.
+    const next = page.locator('[data-tour-next]').first();
+    const named = page.locator('#tour-card button:has-text("Show me"), #tour-card button:has-text("Next"), #tour-card button:has-text("Finish")').first();
+    if (await next.count() && await next.isVisible().catch(() => false)) await next.click();
+    else if (await named.count() && await named.isVisible().catch(() => false)) await named.click();
+    else break;
+    await page.waitForTimeout(260);
+  }
+  ok('1.3 EVERY wait-for-a-tap step offers the forward button', missing.length === 0, 'steps without one: ' + JSON.stringify(missing));
+  ok('1.4 the forward button clears the 44px touch floor on every such step', tooSmall.length === 0, JSON.stringify(tooSmall));
+  ok('1.5 walking it with that button alone reaches the end', (await step(page)) === null, 'left on step ' + (await step(page)));
+  await ctx.close();
+}
+{
+  const { ctx, page } = await open({ meds: [], tourDone: false });
+  await page.locator('#tour-card button:has-text("Show me")').first().click();
+  await page.waitForTimeout(300);
+  const at = await step(page);
+  ok('1.6 the step Celine reported is reached', at === 1, 'step index ' + at);
+  ok('1.7 that step carries the forward button', (await page.locator('[data-tour-next]').count()) === 1);
+
+  // THE AMBIGUITY, which is half the defect: the old banner put an 11.5px underlined "Skip this
+  // step" a few pixels from a bold "Skip" that ended the whole guide. Same word, opposite results.
+  const labels = await page.evaluate(() => [...document.querySelectorAll('#tour-banner button')].map(x => x.textContent.trim()));
+  ok('1.8 no control in the banner is labelled bare "Skip"', !labels.includes('Skip'), JSON.stringify(labels));
+  ok('1.9 the 11.5px underlined "Skip this step" link is gone', !labels.includes('Skip this step'), JSON.stringify(labels));
+  ok('1.10 the whole-guide escape is still there, named differently', labels.includes('Skip guide'), JSON.stringify(labels));
+  const nextName = await page.locator('[data-tour-next]').first().textContent();
+  ok('1.11 the forward control and the escape do not share a label', nextName.trim() !== 'Skip guide', nextName);
+
+  // AND THE ORIGINAL PATH MUST NOT REGRESS. Tapping the real tab is still how the guide is meant
+  // to be driven; the button is the way out for someone who cannot find it.
+  await gotoTab(page, 'Meds');
+  await page.waitForTimeout(450);
+  ok('1.12 tapping the real Meds tab still advances the guide', (await step(page)) === 2, 'step index ' + (await step(page)));
+  await ctx.close();
+}
+{
+  const { ctx, page } = await open({ meds: [], tourDone: false });
+  await page.locator('#tour-card button:has-text("Show me")').first().click();
+  await page.waitForTimeout(300);
+  const before = await step(page);
+  await page.locator('[data-tour-next]').first().click();
+  await page.waitForTimeout(350);
+  ok('1.13 the forward button advances exactly one step', (await step(page)) === before + 1, before + ' -> ' + (await step(page)));
+  await ctx.close();
+}
+
+// ---- 2. THE MEDS EMPTY STATE -----------------------------------------------------------------
+console.log('\n2. The Meds tab tells a new user what to do');
+{
+  const { ctx, page } = await open({ meds: [] });
+  await gotoTab(page, 'Meds');
+  await page.waitForTimeout(600);
+  ok('2.1 with no medications the Meds tab has an empty state', (await page.locator('[data-meds-empty]').count()) === 1);
+  const h = await minH(page, '[data-meds-empty] button');
+  ok('2.2 its button clears the 44px touch floor', h >= 44, h + 'px');
+  await page.locator('[data-meds-empty] button').first().click();
+  await page.waitForTimeout(450);
+  ok('2.3 its button opens the medication editor', (await page.locator('[data-tour="med-editor"]').count()) === 1);
+  ok('2.4 the empty state steps aside once the editor is open', (await page.locator('[data-meds-empty]').count()) === 0);
+  await ctx.close();
+}
+{
+  const { ctx, page } = await open({ meds: ONE_MED });
+  await gotoTab(page, 'Meds');
+  await page.waitForTimeout(600);
+  ok('2.5 with a medication there is no empty state', (await page.locator('[data-meds-empty]').count()) === 0);
+  await ctx.close();
+}
+{
+  // Empty ONLY because everything was removed. That screen carries "Removed medications", so it is
+  // not bare and "No medications yet" would be false on it -- the v72 audit's finding about a
+  // heading printed over nothing, in the other direction.
+  const { ctx, page } = await open({ meds: [], archived: { bp1: { id: 'bp1', name: 'Blood pressure dose', removedAt: FROZEN - 86400000, config: null } } });
+  await gotoTab(page, 'Meds');
+  await page.waitForTimeout(600);
+  const arch = await page.locator('[data-archived-meds]').count();
+  ok('2.6 a removed medication puts the Removed section on screen', arch === 1);
+  ok('2.7 and the empty state stays away, because the screen is not bare', (await page.locator('[data-meds-empty]').count()) === 0);
+  await ctx.close();
+}
+
+// ---- 3. NOTIFICATIONS, AND THE HELP TEXT THAT DESCRIBES THEM ---------------------------------
+console.log('\n3. Blocked notifications have a way out, and Help names it correctly');
+{
+  const { ctx, page } = await open({ perm: 'denied' });
+  await settings(page);
+  ok('3.1 the blocked state offers a control at all', (await page.locator('[data-notif-recheck]').count()) === 1);
+  const h = await minH(page, '[data-notif-recheck]');
+  ok('3.2 it clears the 44px touch floor', h >= 44, h + 'px');
+  ok('3.3 nothing claims success yet', (await page.locator('[data-notif-recheck-result]').count()) === 0);
+  await page.locator('[data-notif-recheck]').click();
+  await page.waitForTimeout(300);
+  ok('3.4 tapping it while still blocked says so rather than looking dead', (await page.locator('[data-notif-recheck-result]').count()) === 1);
+
+  // THE PATH THE CONTROL EXISTS FOR: they allowed it in site settings, and the app has to notice.
+  await page.evaluate(() => { window.__perm = 'granted'; });
+  await page.locator('[data-notif-recheck]').click();
+  await page.waitForTimeout(350);
+  ok('3.5 once the browser allows it, the control is replaced by the settled state',
+    (await page.locator('[data-notif-recheck]').count()) === 0);
+  const txt = await page.evaluate(() => document.getElementById('root').innerText);
+  ok('3.6 and the screen says notifications are on', /Notifications are on/.test(txt));
+  await ctx.close();
+}
+{
+  // The recheck belongs to the BLOCKED state only. On 'default' the app can still ask properly,
+  // and offering "Check again" there would be a control for a question nobody has answered.
+  const { ctx, page } = await open({ perm: 'default' });
+  await settings(page);
+  ok('3.7 before the browser is asked, the app offers to ask', (await page.locator('button:has-text("Turn on notifications")').count()) >= 1);
+  ok('3.8 and does not offer the blocked-state recheck', (await page.locator('[data-notif-recheck]').count()) === 0);
+  await ctx.close();
+}
+{
+  // THE COPY AND THE CONTROL, READ TOGETHER. This is the defect: Help said to tap "Try again",
+  // which exists only in the native status card, while the browser -- where every tester is --
+  // had no control at all. Reading either side alone cannot see the disagreement.
+  const { ctx, page } = await open({ perm: 'denied' });
+  const faq = await page.evaluate(() => {
+    const e = (window.__v86Test && window.__v86Test.helpEntries) ? window.__v86Test.helpEntries() : null;
+    return e || null;
+  });
+  await settings(page);
+  const btnText = (await page.locator('[data-notif-recheck]').first().textContent()).trim();
+  const src = await page.evaluate(() => document.documentElement.outerHTML);
+  const remBlocked = src.slice(src.indexOf('id: "rem-blocked"'));
+  const entry = remBlocked.slice(0, remBlocked.indexOf('},') + 1);
+  ok('3.9 the blocked-notifications Help entry was found', entry.includes('rem-blocked') && entry.length > 200, entry.length + ' chars');
+  ok('3.10 Help names the control the browser actually has, by the same words', entry.includes(btnText), 'button says "' + btnText + '"');
+  ok('3.11 Help no longer tells a browser user to tap a native-only button',
+    !/In a web browser:[^"]*Try again/.test(entry), 'browser step still names Try again');
+  ok('3.12 Help still covers the installed app, which does have that button', /installed app/.test(entry));
+  await ctx.close();
+}
+
+// ---- 4. THE TWO THAT DID NOT REPRODUCE, PINNED SO THEY CANNOT START --------------------------
+console.log('\n4. The side menu and the menu button: measured, not assumed');
+for (const width of [320, 360, 390]) {
+  const { ctx, page } = await open({ width });
+  await page.locator('[data-tour="menu-btn"]').click();
+  await page.waitForTimeout(600);   // past the 260ms drawerIn slide
+  const m = await page.evaluate(() => {
+    const d = document.getElementById('app-drawer');
+    if (!d) return null;
+    const r = d.getBoundingClientRect();
+    return { left: Math.round(r.left), width: Math.round(r.width), vw: window.innerWidth,
+      bodyScrollW: document.body.scrollWidth, docW: document.documentElement.clientWidth };
+  });
+  ok('4.1@' + width + ' the drawer sits flush to the left edge once settled', m && m.left === 0, JSON.stringify(m));
+  ok('4.2@' + width + ' the drawer fits on the screen', m && m.width <= m.vw, JSON.stringify(m));
+  ok('4.3@' + width + ' opening it causes no sideways page scroll', m && m.bodyScrollW <= m.docW + 1, JSON.stringify(m));
+  await ctx.close();
+}
+{
+  const { ctx, page } = await open({});
+  const a = await page.evaluate(() => {
+    const el = document.querySelector('[data-tour="menu-btn"]');
+    const svg = el && el.querySelector('svg');
+    return { label: el && el.getAttribute('aria-label'), text: el && el.innerText.trim(),
+      iconHidden: !!(svg && svg.getAttribute('aria-hidden') === 'true') };
+  });
+  ok('4.4 the menu button has an accessible name', !!(a.label && a.label.trim().length), JSON.stringify(a));
+  ok('4.5 its icon is hidden from screen readers, so the name is announced once', a.iconHidden, JSON.stringify(a));
+  ok('4.6 it has no visible text to double up on that name', a.text === '', JSON.stringify(a));
+  await ctx.close();
+}
+
+await b.close();
+if (server) server.close();
+console.log('');
+console.log(checks + ' checks: ' + (checks - fails.length) + ' passed, ' + fails.length + ' failed');
+if (fails.length) { console.log('\nFAILURES:'); fails.forEach(f => console.log('  - ' + f)); }
+process.removeAllListeners('uncaughtException');
+process.removeAllListeners('unhandledRejection');
+process.exit(fails.length ? 1 : 0);
