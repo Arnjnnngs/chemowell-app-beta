@@ -1,5 +1,7 @@
-27 anchors across 25 mutants
-every anchor matches exactly once
+check-anchors: 29 anchor(s) read across 28 mutant(s) in mutants-v96-ux.sh
+  mutant 27: no anchor this tool can read (inspect by hand once)
+  every anchor read is still present in its target file
+
 === BASELINE (no mutant) -- every check must be green before any of them mean anything
 67 checks: 67 passed, 0 failed
 
@@ -101,7 +103,7 @@ every anchor matches exactly once
 67 checks: 63 passed, 4 failed
 
 === MUTANT 18: the forward button only increments the step again -- the audit's BLOCK 1, restored
-  FAIL  1.14 Next on "tap Meds" actually goes to Meds — the instruction the step gave must be the thing the button does
+  FAIL  1.14 Next on "tap Meds" actually goes to Meds — view is "home" - the instruction the step gave must be what the button does
   FAIL  1.14b and the step it lands on can be followed — step says "tap Add"; Add must be on screen
   FAIL  1.15 Next on "tap Add" actually opens the medication editor
 67 checks: 64 passed, 3 failed
@@ -131,8 +133,20 @@ every anchor matches exactly once
 67 checks: 66 passed, 1 failed
 
 === MUTANT 25: an allowlisted name stops existing, so the Help check quietly excuses a ghost
-  FAIL  4.0d and nothing is excused that a person can no longer find on a real screen — excused but not rendered anywhere reachable: ["How-to guide"]
+  FAIL  4.0d and nothing is excused that a person can no longer find on a real screen — excused but not rendered where it should be: ["How-to guide (expected \"How-to guide\" on the settings)"]
 67 checks: 66 passed, 1 failed
 
-=== 25 mutant(s) caught, 0 survived unexpectedly, 0 could not be measured, 0 anchor(s) stale
+=== MUTANT 26: a guide Help entry is renamed out of the check's sight -- the delta audit's D2
+  FAIL  4.0 every guide Help entry this check knows about is still there — missing: ["tour-stuck"] | found: ["tour-replay","tour-stuck2","tour-blocking"]
+67 checks: 66 passed, 1 failed
+
+=== MUTANT 27: the banner's own GUIDE label is renamed, making the Help entry's first step false
+  FAIL  4.0d and nothing is excused that a person can no longer find on a real screen — excused but not rendered where it should be: ["GUIDE (expected \"GUIDE ·\" on the banner)"]
+67 checks: 66 passed, 1 failed
+
+=== MUTANT 28: the view hook disappears, and check 1.14 must not pass on its absence
+  FAIL  1.14 Next on "tap Meds" actually goes to Meds — view is null - the instruction the step gave must be what the button does
+67 checks: 66 passed, 1 failed
+
+=== 28 mutant(s) caught, 0 survived unexpectedly, 0 could not be measured, 0 anchor(s) stale
 === 0 over-block control(s) correctly stayed green, 0 over-block(s) fired, 0 known open hole(s)
