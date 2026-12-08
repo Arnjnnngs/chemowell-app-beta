@@ -67,19 +67,38 @@ DATE=$(date -u +%F)
 # recorded here); together they close the loop. A failure is loud and refuses to write, rather than
 # being corrected silently: this script must not edit index.html, and a publish record that
 # disagrees with what the user is being shown is exactly the thing not to paper over.
-ENTRY_DATE=$(git show "$SHA":index.html   | grep -o "{ v: '$VERSION', date: '[^']*'" | head -1 | sed "s/.*date: '\(.*\)'/\1/")
+# ONE PYTHON CALL, NOT A grep PIPELINE, and the first version of this WAS a grep pipeline that
+# died silently. Under `set -euo pipefail` a grep that matches nothing fails the whole command
+# substitution, so the script exited before reaching the explanation below and the operator saw
+# NOTHING AT ALL for the "no changelog entry" case. Caught by running that case in a throwaway
+# clone rather than reasoning about it. The obvious patch is `|| true`, which is banned in this
+# repo for the best possible reason -- a literal one shipped here once and made a check unable to
+# fail. This reads the file in one pass and always exits 0, printing two lines: the raw date as
+# written and its ISO form, either of which may be empty.
+ENTRY_FIELDS=$(git show "$SHA":index.html | python3 -c '
+import datetime, re, sys
+src = sys.stdin.read()
+m = re.search(r"\{ v: " + "\x27" + re.escape(sys.argv[1]) + "\x27" + r", date: " + "\x27" + r"([^\x27]*)" + "\x27", src)
+raw = m.group(1) if m else ""
+try:
+    iso = datetime.datetime.strptime(raw, "%b %d, %Y").strftime("%Y-%m-%d") if raw else ""
+except ValueError:
+    iso = ""
+print(raw)
+print(iso)
+' "$VERSION")
+ENTRY_DATE=$(printf '%s\n' "$ENTRY_FIELDS" | sed -n 1p)
+ENTRY_ISO=$(printf '%s\n' "$ENTRY_FIELDS" | sed -n 2p)
 if [ -z "$ENTRY_DATE" ]; then
   echo "❌ Commit $SHA has no CHANGELOG entry for $VERSION. Nothing written."
   echo "   Every release the user can see needs an entry they can read. Add one and re-run."
   exit 1
 fi
-ENTRY_ISO=$(python3 -c "
-import datetime, sys
-try:
-    print(datetime.datetime.strptime(sys.argv[1], '%b %d, %Y').strftime('%Y-%m-%d'))
-except ValueError:
-    print('')
-" "$ENTRY_DATE")
+if [ -z "$ENTRY_ISO" ]; then
+  echo "❌ The changelog entry for $VERSION is dated \"$ENTRY_DATE\", which is not a date this"
+  echo "   script can read. Nothing written. Entries are written like 'Dec 8, 2026'."
+  exit 1
+fi
 if [ "$ENTRY_ISO" != "$DATE" ]; then
   echo "❌ The changelog entry for $VERSION is dated \"$ENTRY_DATE\" and today is $DATE."
   echo "   Nothing written. That date is on a screen a patient reads, and it is the field this"
