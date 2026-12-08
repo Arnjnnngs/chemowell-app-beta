@@ -1582,6 +1582,34 @@ Pre-existing, low, and recoverable in one tap (Next moves on). Not this round's 
 the same family as the audit's BLOCK 1 — a guide step whose instruction cannot be followed on
 the screen it is shown against — so it should not sit long.
 
+### M60 — The Home-overlap sweep is a probe, not a gate (S)
+
+**2026-12-08.** `test/v96-overlap-sweep-probe.mjs` exists because Celine reported a banner sitting
+on top of the Quick Log card on app-v95 and my first answer — "I measured five widths and found
+nothing" — was a sample dressed up as a measurement. The probe now sweeps 300–900px in 10px steps
+and tests every adjacent pair of Home blocks for real geometric intersection. On both app-v95 and
+app-v96: **0 overlaps across 66 widths, smallest gap above Quick Log 18px at 300px wide.** It is
+falsified — a copy with every Home section pulled up 40px is caught at all 66 widths.
+
+**What is open is that it only ever runs when somebody runs it.** It prints findings rather than
+asserting, and `release_check.sh` does not call it, so the class it covers is protected exactly as
+well as somebody's memory. Rule 5.5 is explicit that a release touching anything a finger lands on
+ships a case for the *class*, not the instance, and this is a class with a probe and no case.
+
+**What the fix looks like.** Turn it into an asserting suite with a fixed width list (the sweep is
+~4 minutes, too slow for every release — 320/360/390/414/768 plus the single tightest width the
+sweep found, which is 300), a ratchet on the smallest observed gap so a future release cannot
+quietly erode the 18px, and a corpus in `falsify/` carrying the 40px-margin mutant that is already
+known to be caught. Check first whether `test/v92-text-collisions.mjs` and
+`test/v94-window-coverage.mjs` already assert part of this — overlapping suites are their own debt,
+and the honest move may be to extend one of those rather than add a fourth.
+
+**Why it was not done in the same pass.** The probe was written to answer a teammate's open
+question, under Aaron's standing permission to move forward on their findings. Converting it to a
+gated suite is a release-shaped change to the quality chain, not an answer to that question, and
+folding it in would have widened the task past what was asked. Logged rather than built, which is
+Rule 0.7 item 4.
+
 ### M51 — `verify-live.yml` is red on main and hides the deploy check behind it (M)
 
 **RE-MEASURED 2026-12-08, and this entry was itself stale — which is the defect M50 exists for,
