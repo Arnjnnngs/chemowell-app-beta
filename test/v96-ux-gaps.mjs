@@ -224,6 +224,91 @@ console.log('\n1. The welcome guide: a visible way forward on every step that wa
   await ctx.close();
 }
 
+// ---- THE AUDIT'S BLOCK 1: THE BUTTON MUST NOT WALK SOMEBODY INTO INSTRUCTIONS THAT CANNOT BE
+// ---- FOLLOWED, AND MUST NOT THEN CONGRATULATE THEM ON SOMETHING THAT DID NOT HAPPEN.
+//
+// The first build of this release added the forward button and nothing else: advanceTour() only
+// increments the step. So three taps from the start reached "Tap Add to create your first
+// medication" with no Add on screen, then "Fill out the form" with no form, then -- with an empty
+// medication list -- "Nice work! Your first medication is in."
+//
+// Checks 1.3 and 1.5 walk that exact path and did not see it, because they only ask whether the
+// button EXISTS and whether the walk TERMINATES. A guide can satisfy both while lying.
+{
+  const { ctx, page } = await open({ meds: [], tourDone: false });
+  await page.locator('#tour-card button:has-text("Show me")').first().click();
+  await page.waitForTimeout(300);
+  await page.locator('[data-tour-next]').first().click();
+  await page.waitForTimeout(500);
+  ok('1.14 Next on "tap Meds" actually goes to Meds', await page.evaluate(() => window.__v96Test.view ? window.__v96Test.view() === 'meds' : null) !== false,
+    'the instruction the step gave must be the thing the button does');
+  ok('1.14b and the step it lands on can be followed', (await page.locator('[data-tour="meds-add"]').count()) === 1,
+    'step says "tap Add"; Add must be on screen');
+  await page.locator('[data-tour-next]').first().click();
+  await page.waitForTimeout(500);
+  ok('1.15 Next on "tap Add" actually opens the medication editor', (await page.locator('[data-tour="med-editor"]').count()) === 1);
+  await ctx.close();
+}
+{
+  // THE SENTENCE ITSELF, on the path that reaches it with nothing added.
+  const { ctx, page } = await open({ meds: [], tourDone: false });
+  await page.locator('#tour-card button:has-text("Show me")').first().click();
+  await page.waitForTimeout(300);
+  const seen = [];
+  let guard = 0;
+  while ((await step(page)) !== null && guard++ < 14) {
+    seen.push(await page.evaluate(() => {
+      const b = document.getElementById('tour-banner'), c = document.getElementById('tour-card');
+      return ((b && b.innerText) || '') + ' ' + ((c && c.innerText) || '');
+    }));
+    const next = page.locator('[data-tour-next]').first();
+    const named = page.locator('#tour-card button:has-text("Next"), #tour-card button:has-text("Finish")').first();
+    if (await next.count() && await next.isVisible().catch(() => false)) await next.click();
+    else if (await named.count() && await named.isVisible().catch(() => false)) await named.click();
+    else break;
+    await page.waitForTimeout(280);
+  }
+  const all = seen.join(' \n ');
+  const medCount = await page.evaluate(() => (window.__v96Test.medCount ? window.__v96Test.medCount() : -1));
+  ok('1.16 no medication was added by walking with the button alone', medCount === 0, 'meds: ' + medCount);
+  ok('1.17 AND THE GUIDE NEVER SAYS ONE WAS', !/first medication is in/i.test(all),
+    'the guide claimed a medication exists on a run that added none');
+  ok('1.17b nor congratulates them for it', !/Nice work/i.test(all), 'same sentence, its title');
+  ok('1.17c nor says one was saved, which is how the BANNER words it',
+    !/Medication saved/i.test(all),
+    'the banner and the card word this claim differently and the banner is what renders here');
+  await ctx.close();
+}
+{
+  // THE POSITIVE CASE, so 1.17 is not passing because the branch is simply never true. A
+  // conditional that is always false satisfies every check about what it must not say.
+  const { ctx, page } = await open({ meds: ONE_MED, tourDone: false });
+  await page.evaluate(() => window.__v96Test.setStep(4));
+  await page.waitForTimeout(350);
+  const words = await page.evaluate(() => {
+    const b = document.getElementById('tour-banner'), c = document.getElementById('tour-card');
+    return ((b && b.innerText) || '') + ' ' + ((c && c.innerText) || '');
+  });
+  ok('1.18 with a medication actually saved, the guide DOES say so', /Nice work|first medication is in|Medication saved/i.test(words),
+    'otherwise 1.17 passes on a branch that can never fire: ' + words.slice(0, 120));
+  await ctx.close();
+}
+{
+  // THE AUDIT'S BLOCK 3 -- WCAG 2.5.3 "Label in Name". The accessible name must CONTAIN the
+  // visible label, or voice control cannot activate the control by what it says. It read
+  // "Skip the rest of the guide" over a button saying "Skip guide". The same edit also un-broke
+  // test/v84-whatsnew.mjs, which resolves that control by its visible name and found zero.
+  const { ctx, page } = await open({ meds: [], tourDone: false });
+  await page.locator('#tour-card button:has-text("Show me")').first().click();
+  await page.waitForTimeout(300);
+  const names = await page.evaluate(() => [...document.querySelectorAll('#tour-banner button')].map(b => ({
+    visible: (b.textContent || '').trim(), accessible: (b.getAttribute('aria-label') || b.textContent || '').trim() })));
+  const bad = names.filter(n => n.visible && !n.accessible.toLowerCase().includes(n.visible.toLowerCase()));
+  ok('1.19 every banner control\u2019s accessible name contains its visible label (WCAG 2.5.3)',
+    bad.length === 0, JSON.stringify(bad));
+  await ctx.close();
+}
+
 // ---- 2. THE MEDS EMPTY STATE -----------------------------------------------------------------
 console.log('\n2. The Meds tab tells a new user what to do');
 {
@@ -327,6 +412,82 @@ console.log('\n3. Blocked notifications have a way out, and Help names it correc
   ok('3.11 Help no longer tells a browser user to tap a native-only button',
     !/In a web browser:[^"]*Try again/.test(entry), 'browser step still names Try again');
   ok('3.12 Help still covers the installed app, which does have that button', /installed app/.test(entry));
+  // The "still blocked" line is module-level state. Its words are true whenever it renders -- that
+  // branch only exists while permission is denied -- but it reappearing with no tap reads as a
+  // reply to a question nobody just asked.
+  await page.locator('[data-notif-recheck]').click();
+  await page.waitForTimeout(250);
+  ok('3.13 tapping it leaves a result', (await page.locator('[data-notif-recheck-result]').count()) === 1);
+  await gotoTab(page, 'Home');
+  await page.waitForTimeout(350);
+  await settings(page);
+  ok('3.14 and that result does not survive leaving the screen and coming back',
+    (await page.locator('[data-notif-recheck-result]').count()) === 0);
+  await ctx.close();
+}
+{
+  // The blurb describes the ACTIVE list, so a screen whose medications have all been archived is
+  // one more place its every clause is false. Same defect as the empty screen, one state over.
+  const { ctx, page } = await open({ meds: [], archived: { bp1: { id: 'bp1', name: 'Blood pressure dose', removedAt: FROZEN - 86400000, config: null } } });
+  await gotoTab(page, 'Meds');
+  await page.waitForTimeout(600);
+  ok('2.11 a fully archived list does not get the active-list description either',
+    (await page.locator('[data-meds-blurb]').count()) === 0);
+  ok('2.12 and the Add target is still unambiguous there', (await page.locator('[data-tour="meds-add"]').count()) === 1,
+    String(await page.locator('[data-tour="meds-add"]').count()));
+  await ctx.close();
+}
+
+// ---- THE AUDIT'S BLOCK 4: HELP MUST NAME CONTROLS THAT EXIST -- FOR THE WHOLE CLASS ----------
+//
+// Check 3.10 ties ONE Help entry to ONE button. The defect was never one entry: the release that
+// fixed Help for naming a notifications button the reader's build does not have shipped with the
+// Help entry for THE GUIDE still telling people to tap "Skip this step", a control the same
+// release deleted, and to read a line at the bottom of a banner the same release moved to the top.
+//
+// So this reads every control the guide's Help entries name in bold and requires each to be a
+// control the guide actually renders. It collects the real labels by DRIVING the guide -- banner
+// and expanded card, on a step that waits and on one that does not -- rather than by matching
+// source text, because matching source text proves a string exists somewhere, not that it is a
+// button a person can find.
+{
+  const { ctx, page } = await open({ meds: [], tourDone: false });
+  const labels = new Set();
+  const collect = async () => {
+    for (const l of await page.evaluate(() => [...document.querySelectorAll('#tour-banner button, #tour-card button')].map(b => (b.textContent || '').trim())))
+      if (l) labels.add(l);
+  };
+  await collect();                                                   // step 1, the card
+  await page.locator('#tour-card button:has-text("Show me")').first().click();
+  await page.waitForTimeout(300);
+  await collect();                                                   // step 2, the banner
+  await page.locator('#tour-banner button:has-text("More")').first().click();
+  await page.waitForTimeout(300);
+  await collect();                                                   // step 2, expanded card
+
+  // Names the guide's Help entries may use that are NOT guide controls, each with a reason.
+  const NOT_A_GUIDE_CONTROL = new Set([
+    'Settings',                  // a drawer destination, not a control on the guide
+    'Replay the walkthrough',    // a Settings control, not a guide one
+    'How-to guide',              // the Settings SECTION that holds it
+    'GUIDE'                      // the banner's own label text
+  ]);
+  const src = await page.evaluate(() => document.documentElement.outerHTML);
+  const tourEntries = [...src.matchAll(/\{ id: "(tour-[a-z-]+)"[\s\S]*?\n/g)].map(m => m[0]);
+  ok('4.0 the guide\u2019s Help entries were found', tourEntries.length >= 1, tourEntries.length + ' entries');
+  const named = new Set();
+  for (const e of tourEntries) for (const m of e.matchAll(/\*\*([^*]+)\*\*/g)) named.add(m[1].trim());
+  ok('4.0b and they name controls to check', named.size >= 1, JSON.stringify([...named]));
+  const ghosts = [...named].filter(n => !labels.has(n) && !NOT_A_GUIDE_CONTROL.has(n));
+  ok('4.0c EVERY control the guide\u2019s Help names is one the guide really shows',
+    ghosts.length === 0,
+    'named but not on the guide: ' + JSON.stringify(ghosts) + ' | real labels: ' + JSON.stringify([...labels]));
+  // ANTI-ROT, the half that keeps the allowlist honest. An exemption list nobody checks is how
+  // this repo's last exemption list went wrong -- four names in it were never layers at all. Every
+  // name excused above must still exist somewhere a person can reach.
+  const deadExemptions = [...NOT_A_GUIDE_CONTROL].filter(n => !src.includes('>' + n + '<') && !src.includes(JSON.stringify(n).slice(1, -1)));
+  ok('4.0d and nothing is excused that no longer exists anywhere in the app',
+    deadExemptions.length === 0, JSON.stringify(deadExemptions));
   await ctx.close();
 }
 

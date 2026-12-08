@@ -5912,7 +5912,7 @@ function renderTourLayer() {
           h('div', { style: { fontSize: '13px', fontWeight: '600', color: '#2A2127', lineHeight: '1.3' } }, tourText(step.short))
         ),
         h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
-          h('button', { onClick: () => { tourExpanded = true; setState({}); }, 'aria-label': 'Show the full guide step', style: { flexShrink: '0', minHeight: '44px', padding: '0 14px', borderRadius: '11px', background: 'rgba(191,76,26,0.10)', color: '#A83D0F', fontSize: '12.5px', fontWeight: '800', cursor: 'pointer' } }, 'More'),
+          h('button', { onClick: () => { tourExpanded = true; setState({}); }, 'aria-label': 'More — show the full guide step', style: { flexShrink: '0', minHeight: '44px', padding: '0 14px', borderRadius: '11px', background: 'rgba(191,76,26,0.10)', color: '#A83D0F', fontSize: '12.5px', fontWeight: '800', cursor: 'pointer' } }, 'More'),
           h('div', { style: { flex: '1' } }),
           h('button', { onClick: endTour, 'data-tour-end': 'true', style: { flexShrink: '0', minHeight: '44px', padding: '0 12px', borderRadius: '11px', background: 'transparent', color: '#6D5247', fontSize: '12.5px', fontWeight: '700', cursor: 'pointer' } }, 'Skip guide'),
           // v28's reason for this control standing at all, kept because it is still the reason:
@@ -14470,7 +14470,13 @@ if (typeof window !== 'undefined') {
     tourStepNow: () => state.tourStep,
     tourStepCount: () => TOUR_STEPS.length,
     waitSteps: () => TOUR_STEPS.map((st, i) => (st && !st.next) ? i : -1).filter(i => i >= 0),
-    notifRecheckSource: () => String(notifRecheck) };
+    notifRecheckSource: () => String(notifRecheck),
+    // app-v96 delta, for the audit's BLOCK 1. The suite has to be able to ask what the app
+    // actually DID, not only what step number it is on -- the first build satisfied every check
+    // about the button existing and the walk terminating while the walk itself was a fiction.
+    view: () => state.view,
+    medCount: () => (state.meds || []).length,
+    setStep: (n) => setTourStep(n) };
   window.__whatsNewTest = { latest: whatsNewLatest, all: () => CHANGELOG, shouldShow: whatsNewShouldShow, key: WHATS_NEW_KEY, olderUnseen: whatsNewOlderUnseenCount, firstEver: () => whatsNewFirstEver };
   // The temperature thresholds, so a suite can check that the line DRAWN on the chart carries
   // the number the app COLOURS from, rather than pattern-matching text that happens to sit
