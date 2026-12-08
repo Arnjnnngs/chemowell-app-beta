@@ -1565,6 +1565,23 @@ continue"*. That string is the expanded card's hint, not any line the banner ren
 at `fdc9987` in the app-v96 fix round and found by the second delta audit. Cosmetic, one phrase,
 but it is the same class as the defect that round existed to fix, so it should not sit long.
 
+### M59 — Back from guide step 5 lands on a step whose screen is gone (S)
+
+D6 from the first app-v96 delta audit, and **it was named there as belonging in the backlog and
+then was not put in one** — found by the PM, who went looking for it. That is precisely how Rule
+7's standing-exceptions list came to describe three defects that had been fixed for weeks: a
+finding that is agreed to be deferred, and then deferred to nowhere.
+
+**The defect.** From guide step 5, tap **More** and then **Back**. You land on step 4, "Fill out
+the form, then tap Add medication at the bottom" — with no editor open and nothing highlighted.
+v12 added a `backOn` guard for exactly this shape, but it only covers the forward case: discarding
+the editor mid-step steps the guide back to Add. Going backwards into a step whose screen no
+longer exists is not covered.
+
+Pre-existing, low, and recoverable in one tap (Next moves on). Not this round's work, but it is
+the same family as the audit's BLOCK 1 — a guide step whose instruction cannot be followed on
+the screen it is shown against — so it should not sit long.
+
 ### M51 — `verify-live.yml` is red on main and hides the deploy check behind it (M)
 
 **RE-MEASURED 2026-12-08, and this entry was itself stale — which is the defect M50 exists for,

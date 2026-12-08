@@ -78,13 +78,19 @@ than assumed.** That branch of the gate prints every refusal sitting in `outputs
 not, on purpose — it was written after a run whose entire output was "missing: a PM sign-off"
 while a live refusal went unmentioned. The branch that actually decides whether a refusal still
 stands runs further down, and it is only reached once a sign-off exists. So the first run could
-not tell me whether this release is cleared. The second run, below, is the one that can.
+not tell me whether this release is cleared. The passing run below is the one that can.
 
-## The gate, run again with this sign-off on file
+For the record, the gate ran three times for this sign-off: once before I wrote anything (above),
+once after I wrote it, and once more after a commit appeared mid-verification (see the next
+section). The passing output reproduced below is the last of the three, so it corresponds exactly
+to the commit named at the top of this file rather than to an earlier state of the tree.
 
-Raw output, start to finish, exit code 0:
+## The gate, run again with this sign-off on file — and once more after the stray commit
 
-    ℹ️  Suites will run against a clean export of HEAD at /tmp/tmp.Wp7P8MLaSK
+This is the final run, made against the exact commit this sign-off names. Raw output,
+start to finish, exit code 0:
+
+    ℹ️  Suites will run against a clean export of HEAD at /tmp/tmp.O24mDJNyG5
        (not the working tree -- see the app-v82 note above).
     ℹ️  Baseline: PUBLISHED.json -> app-v95 (chemowell-app-v95-1) at 7ddae6f
        7 commit(s) have changed index.html since that record. This gate assumes NONE of
@@ -96,7 +102,7 @@ Raw output, start to finish, exit code 0:
     ℹ️  Chain artifacts present for app-v96, and current against the working tree:
          outputs/AUDIT-app-v96-delta2.md
          outputs/PM-app-v96.md
-    ℹ️  Suite server on 127.0.0.1:8897, serving /tmp/tmp.Wp7P8MLaSK (md5 b21e6d89 verified).
+    ℹ️  Suite server on 127.0.0.1:8897, serving /tmp/tmp.O24mDJNyG5 (md5 b21e6d89 verified).
     ✅ every test/*.mjs parses (73 suite(s), node --check)
     ℹ️  v96-stale-figures.mjs: green.
     ℹ️  v96-ux-gaps.mjs: green.
@@ -146,7 +152,14 @@ being shipped, and nothing under the quality rules has changed since it looked.
 
 Two consequences, both handled:
 
-* **This file now names the current commit**, not the one that was current when I started writing.
+* **This file names `edc2c7d`**, and it keeps naming it even though the branch tip has moved again
+  since (`be7e141`, another snapshot of this same file). I am deliberately not chasing the tip:
+  what matters is that the commit I name is an ancestor of what ships and that **nothing under the
+  quality rules has changed since it** — both checked, both true, and the app file still hashes to
+  `b21e6d89` at the tip. Re-pointing a sign-off at a moving target would only make it look precise.
+* **Something in this session is committing this file while I am still writing it.** Two snapshots
+  of it are already in the history. That is a hazard worth naming: a report captured mid-write
+  reads like a finished one. The version to keep is the one on disk when I stop.
 * **The version that got committed is an earlier draft** of this file — 251 lines, written before
   the gate had finished, so it does **not** contain the gate's passing output. That commit has also
   been **pushed**, so the copy on the server right now is a sign-off whose central piece of
