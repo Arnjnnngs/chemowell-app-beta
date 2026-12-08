@@ -523,10 +523,16 @@ section('7d. THE FIRST-RUN GUIDE MUST NOT FREEZE THE PAGE -- THE PATH A NEW USER
   const skip = page.getByRole('button', { name: 'Skip guide' });
   const seen = await skip.count();
   t('the guide still offers a way out', seen > 0, seen + ' control(s)');
-  let escapable = true;
+  // AND IT STARTS FALSE. It used to start `true`, so on a run that found ZERO controls the `if`
+  // never ran and this check reported "clicked" and PASSED -- green precisely when there was
+  // nothing to tap, which is the state it exists to catch. Found by the app-v96 audit on a build
+  // where `seen` really was 0. A check that cannot fail is worse than no check (Rule 5), and this
+  // one did worse than not fail: it asserted the opposite of the truth.
+  let escapable = seen > 0;
   if (seen) { try { await skip.first().click({ timeout: 5000 }); } catch (e) { escapable = false; } }
   t('and that way out can actually be tapped', escapable,
-    escapable ? 'clicked' : 'CLICK TIMED OUT: a user cannot leave the guide');
+    seen === 0 ? 'NOTHING TO TAP: no control named "Skip guide" was on screen'
+      : escapable ? 'clicked' : 'CLICK TIMED OUT: a user cannot leave the guide');
   await page.waitForTimeout(500);
   t('and tapping it really does end the guide',
     await page.locator('#tour-layer').count() === 0,
