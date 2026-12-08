@@ -288,6 +288,32 @@ The **native mobile app** codebase (APP-BETA). Seeded from `chemowell-beta` v71,
    fix twice, and Claude should never have to tell Aaron "should work" instead of "verified."
 9. **Commit locally often, don't sit on uncommitted work (per Aaron, 2026-08-06, after a real incident):** a local working-tree revert on 2026-08-06 wiped an in-progress feature build before it was committed. Uncommitted `Edit`-tool changes have zero recovery path if that happens again; a local `git commit` does. Commit as soon as a meaningful, self-verified chunk of work exists — don't wait for the full chain to finish before creating a recovery point. This is separate from pushing to GitHub (rule 6), which still waits for chain sign-off.
 
+## NEVER PUT BACKTICKS IN A `git commit -m` MESSAGE. Use `-F` and a quoted heredoc.
+
+Three times now a commit message in this repo has been silently corrupted because it contained
+backticks, which the shell runs as command substitution inside a double-quoted `-m` argument. The
+words simply vanish from the committed message, and nothing warns you:
+
+* a published commit's message reads *"the live step wants ,"* where a path used to be
+* another was replaced wholesale by `sleep 4; echo "sweep started"`
+* 2026-12-08: *"one indented inside  was invisible"* and *"read  replacement strings"* — the
+  backticked `if` and `new` were executed and their output (nothing) substituted in
+
+It is not cosmetic. These messages are the record of WHY a line is the way it is, and this project
+has already paid for sessions acting on a record that turned out to be wrong.
+
+**The rule: write the message to a file with a single-quoted heredoc and commit with `-F`.**
+
+    cat > /tmp/msg.txt <<'EOF'
+    subject line
+    ... body, backticks and $ and all, taken literally ...
+    EOF
+    git commit -F /tmp/msg.txt
+
+A single-quoted `<<'EOF'` performs no expansion of any kind, so backticks, `$(...)`, `$VAR` and
+quotes all survive. `-m` with double quotes does not, and the failure is silent, which is what
+makes it worth a rule rather than care.
+
 ## Architecture notes
 - Single-file app: `index.html` (h()-based vanilla renderer, no build step).
 - Storage: `localStorage` keys `chemowell-app-entries-v1` (entry array, generated ids) and `chemowell-app-prefs-v1` (prefs object incl. `patientName`, `missedClearedAt`, `dismissedMisses`). Med config: `chemowell-app-medication-config-v1`.
