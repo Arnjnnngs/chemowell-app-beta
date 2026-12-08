@@ -32,8 +32,18 @@ SHA=$(git rev-parse --verify "$REF^{commit}")
 # Read from the COMMIT, not the working tree. If the tree has moved on since the commit that was
 # actually uploaded, recording the tree's values would put a build in this file that nobody can
 # load -- the precise class of lie this file exists to prevent.
-VERSION=$(git show "$SHA":index.html | grep -o "APP_VERSION = '[^']*'" | head -1 | sed "s/.*'\(.*\)'/\1/")
-CACHE=$(git show "$SHA":sw.js | grep -o "CACHE = '[^']*'" | head -1 | sed "s/.*'\(.*\)'/\1/")
+# NOT grep PIPELINES, FOR THE SECOND TIME IN THIS FILE. Under `set -euo pipefail` a grep that
+# matches nothing fails the whole command substitution and the script dies BEFORE the guard below
+# can say why -- so the `[ -z "$VERSION" ]` check that follows was dead code, and renaming either
+# constant made this script print nothing at all and exit 1. Reproduced twice in a throwaway clone.
+# The changelog path a few lines down had exactly this bug, it was found and fixed there, and the
+# instance was fixed rather than the class. python reads the file and always exits 0.
+VERSION=$(git show "$SHA":index.html | python3 -c "
+import re, sys
+m = re.search(r\"APP_VERSION = '([^']*)'\", sys.stdin.read()); print(m.group(1) if m else '')")
+CACHE=$(git show "$SHA":sw.js | python3 -c "
+import re, sys
+m = re.search(r\"CACHE = '([^']*)'\", sys.stdin.read()); print(m.group(1) if m else '')")
 
 if [ -z "$VERSION" ] || [ -z "$CACHE" ]; then
   echo "❌ Could not read APP_VERSION and/or CACHE out of commit $SHA. Nothing written."

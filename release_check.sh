@@ -953,7 +953,8 @@ fi
 #     in anything: an empty state that was missing, a button that was not there, and Help naming a
 #     control that exists on the other build. It also pins the two findings that did NOT reproduce
 #     -- the drawer's left edge at three widths, the menu button's accessible name -- so that
-#     "measured once and fine" cannot rot the way Rule 7's list did. 44 checks, ~95s.
+#     "measured once and fine" cannot rot the way Rule 7's list did. ~95s; BACKLOG M53 is the
+#     reason this line no longer states a check count by hand.
 #   v96-stale-figures -- BACKLOG M50's ratchet, and the cheapest check in this file: no browser, no
 #     server, it reads the repository. Five hand-written figures went stale across app-v94 and
 #     app-v95, each read as true by a later session. It derives every number from the thing it

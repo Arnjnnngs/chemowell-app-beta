@@ -4624,7 +4624,7 @@ const HELP_TOPICS = [
   { id: "set-erase-all", cat: "settings", q: "How do I erase everything and start over?", a: "Menu → Account → Start over. It's permanent, and there's no way to get anything back.", steps: ["Tap the three lines in the top left, then tap **Account**.", "Scroll all the way down to **Start over**.", "Tap the erase button.", "A larger warning appears explaining that this permanently deletes everything and can't be undone.", "Confirm only if you're certain. The app returns to the welcome screen.", "**Export first if there's any chance you'll want the records** — **Download CSV** in the same screen."], note: "ChemoWell has no cloud backup. Once this is done, the data is genuinely gone.", keywords: ["erase", "start over", "reset", "delete everything", "wipe", "factory"], related: ["exp-csv", "priv-delete"] },
   { id: "set-something-flickering", cat: "settings", q: "The screen keeps refreshing or flickering", a: "Older versions did this while a confirmation box was open. If you're seeing it now, you're probably on an old cached copy.", steps: ["Close ChemoWell completely — swipe it away from your recent apps.", "Open it again.", "Check the version: menu → **Settings**, scroll to **About & legal**. The version is on the first line.", "If it still flickers on the current version, note exactly which screen and what was open at the time — that's the detail that makes it fixable."], keywords: ["flicker", "refresh", "blinking", "jumping", "screen"], related: ["app-old-version"] },
   { id: "tour-replay", cat: "tour", q: "Can I go through the guided walkthrough again?", a: "Yes, any time.", steps: ["Tap the three lines in the top left, then **Settings**.", "Find **How-to guide**.", "Tap **Replay the walkthrough**.", "It starts again from the first step.", "Nothing you've already set up is changed by replaying it."], keywords: ["tour", "guide", "walkthrough", "again", "replay", "help"], related: ["tour-stuck"] },
-  { id: "tour-stuck", cat: "tour", q: "The guide is waiting for me to do something and I'm stuck", a: "Some steps wait for a real tap. The banner tells you which one.", steps: ["Read the small line at the bottom of the guide banner — it says exactly what to tap, for example *Tap Add to continue*.", "Tap **More** on the banner to see the full explanation of that step.", "If you'd rather move on, tap **Skip this step**.", "To leave the guide entirely, tap **Skip guide**.", "You can restart it later from Settings."], keywords: ["stuck", "tour", "waiting", "can't continue", "guide"], related: ["tour-replay"] },
+  { id: "tour-stuck", cat: "tour", q: "The guide is waiting for me to do something and I'm stuck", a: "Some steps wait for you to tap something real, so the guide can show you where it is. The banner always says which one, and there is always a way past it.", steps: ["Read the line under **GUIDE** at the top of the banner — it says exactly what to tap, for example *Tap Add to continue*.", "Tap **More** on the banner to see the full explanation of that step.", "If you'd rather not do it now, tap **Next**. The guide moves on and does that step for you where it can.", "To leave the guide entirely, tap **Skip guide**.", "You can restart it later from **Settings** → **Replay the walkthrough**."], keywords: ["stuck", "tour", "waiting", "can't continue", "guide"], related: ["tour-replay"] },
   { id: "tour-blocking", cat: "tour", q: "The guide banner is covering the top of the screen", a: "The banner sits at the very top while the guide is running.", steps: ["Tap **Skip guide** on the banner to close it, and restart it later from Settings if you want.", "The page underneath is fully usable while the guide is up — you can scroll and tap normally.", "On the last few steps the guide takes you to each tab automatically, so you don't have to find them."], keywords: ["covering", "banner", "blocking", "top", "menu", "hidden"], related: ["tour-replay"] },
   { id: "priv-server", cat: "privacy", q: "Is my information stored on a server somewhere?", a: "No. Everything you enter stays on this device. There's no account, no cloud, and nothing is sent anywhere.", steps: ["There's no sign-up and no login — you may have noticed you were never asked for an email address.", "Your medication list, your history, your notes and your appointments are stored on this phone only.", "ChemoWell does not send your information to us or to anyone else. There's no tracking and no analytics. The single exception is one you choose: tapping a \u201cLook it up\u201d link on the Meds screen opens MedlinePlus in your browser, and that site sees which medication you tapped \u2014 nothing is sent unless you tap it.", "It works with no internet connection at all, which is the plainest proof of the above.", "The trade-off is real, and worth knowing: because nothing is on a server, there is no one to call who can restore it for you. Save a backup file instead — see *\"What happens if I lose my phone?\"*."], keywords: ["server", "cloud", "privacy", "data", "account", "tracking", "safe"], related: ["priv-lost-phone", "priv-who-sees"] },
   { id: "priv-who-sees", cat: "privacy", q: "Who can see what I put in?", a: "Only whoever can unlock this phone.", steps: ["There's no shared account and no other copy of your data.", "Nothing is visible to us, to a doctor, or to anyone else unless you export it and send it yourself.", "If other people use this phone, its own lock screen is what protects the app.", "When you export a report, that file is yours — where it goes is entirely your choice."], keywords: ["who can see", "private", "shared", "doctor", "family"], related: ["priv-server", "exp-csv"] },
@@ -4883,6 +4883,7 @@ function navigateTo(view) {
   // own content for 4.5s -- which is how it ended up covering the Help search screen's care-team
   // button at 320px. Cleared here rather than chased with offsets on each screen it might land on.
   if (state.toast) { next.toast = null; clearTimeout(toastTimer); }
+  notifRecheckedStillBlocked = false;
   setState(next);
   persistView(view);
   scrollToTop();
@@ -5750,10 +5751,16 @@ function renderUpgradeModal() {
 // positionTour(), since render() rebuilds the whole DOM each pass.
 const TOUR_STEPS = [
   { target: null, title: 'Welcome — let\u2019s set up together', text: 'ChemoWell works best once your medications are in. This quick guide walks you through adding your first medication and shows you where everything lives. It takes about two minutes.', next: 'Show me' },
-  { target: 'nav-meds', title: 'The Meds tab', text: 'This is where you add and manage every medication — names, doses, schedules, and daily limits.', short: 'Tap Meds at the bottom of the screen.', advanceOn: 'view:meds', wait: 'Tap Meds at the bottom to continue' },
-  { target: 'meds-add', title: 'Add your first medication', text: 'Tap the Add button to create your first medication.', short: 'Tap Add to create your first medication.', advanceOn: 'medEditor:open', wait: 'Tap Add to continue' },
+  { target: 'nav-meds', title: 'The Meds tab', text: 'This is where you add and manage every medication — names, doses, schedules, and daily limits.', short: 'Tap Meds at the bottom of the screen.', advanceOn: 'view:meds', wait: 'Tap Meds at the bottom to continue', onNext: () => navigateTo('meds') },
+  { target: 'meds-add', title: 'Add your first medication', text: 'Tap the Add button to create your first medication.', short: 'Tap Add to create your first medication.', advanceOn: 'medEditor:open', wait: 'Tap Add to continue', onNext: () => { navigateTo('meds'); openMedicationEditor(null); } },
   { target: 'med-editor', title: 'Fill in the details', text: 'Give it a name, then choose how it\u2019s taken. "As needed" uses a gap timer between doses (like Tylenol every 4 hours). "Scheduled" uses set time windows (like 8 AM every morning). You can also add dose buttons and a daily safety limit. Tap Add medication at the bottom when you\u2019re done.', short: 'Fill out the form, then tap Add medication at the bottom.', advanceOn: 'med:saved', backOn: 'medEditor:closed', wait: 'Save the medication to continue' },
-  { target: 'nav-home', title: 'Nice work!', text: 'Your first medication is in — add the rest the same way any time. Now tap Home to see your daily view.', short: 'Medication saved! Now tap Home at the bottom.', advanceOn: 'view:home', wait: 'Tap Home to continue' },
+  { target: 'nav-home',
+    title: () => (state.meds || []).length ? 'Nice work!' : 'That’s the Meds tab',
+    text: () => (state.meds || []).length
+      ? 'Your first medication is in — add the rest the same way any time. Now tap Home to see your daily view.'
+      : 'You can add medications there whenever you’re ready — the Add button is always on that screen. Now tap Home to see your daily view.',
+    short: () => (state.meds || []).length ? 'Medication saved! Now tap Home at the bottom.' : 'Now tap Home at the bottom.',
+    advanceOn: 'view:home', wait: 'Tap Home to continue', onNext: () => navigateTo('home') },
   // v48 (Aaron-requested): these four trailing informational steps now carry navTarget — the real
   // view they describe. setTourStep() below navigates there automatically the moment the step
   // becomes current (both stepping forward via Next and stepping back via Back), instead of leaving
@@ -5784,6 +5791,18 @@ function setTourStep(n) {
   // that view (it's just a state assignment + no-op scroll-to-top in that case).
   const step = TOUR_STEPS[n];
   if (step && step.navTarget) navigateTo(step.navTarget);
+}
+// A step's words may depend on what actually happened, so they may be a function of state.
+// Resolved at render rather than at definition, which is the whole point.
+const tourText = (v) => (typeof v === 'function' ? v() : v);
+// What the forward button DOES on a step that waits for a real tap. Not every such step has one:
+// "fill in the form and save" cannot be performed on the user's behalf, and inventing a medication
+// to satisfy the guide would be very much worse than skipping it. Where there is no action, the
+// button just advances -- and the step after it is written to be true either way.
+function tourNext() {
+  const step = TOUR_STEPS[state.tourStep];
+  if (step && typeof step.onNext === 'function') { step.onNext(); return; }
+  advanceTour();
 }
 function advanceTour() {
   const n = (state.tourStep == null ? -1 : state.tourStep) + 1;
@@ -5855,6 +5874,13 @@ function renderTourLayer() {
   if (state.tourStep == null) return null;
   const step = TOUR_STEPS[state.tourStep];
   const formStep = !!step.short; // action steps: the user must touch the app while the tour is up
+  // ONE DEFINITION OF "THIS STEP WAITS FOR THE USER TO DO SOMETHING", and the hook the suite reads
+  // keys off the same expression. It used to be `step.wait` here and `st.short` in the hook: two
+  // spellings of one idea, so a step carrying one and not the other was invisible to the check
+  // written for exactly that class. A step that supplies its own forward label (`next`) is an
+  // informational step; every other step is waiting.
+  const stepWaits = !step.next;
+  const stepTitle = tourText(step.title);
   // v12 MOBILE FIRST: on steps that wait for a real tap (Meds tab, Add button, the whole med form,
   // Home tab) the big centered card covered the very element the user had to touch — verified by
   // real hit-target clicks, not just screenshots (Owner-reported on the form step). Those steps
@@ -5880,19 +5906,19 @@ function renderTourLayer() {
       // Two rows rather than one. Three 44px controls plus the instruction do not fit on one line
       // at 320px without crushing the text to a few characters per line, and the instruction is
       // the thing the step exists to say.
-      h('div', { id: 'tour-banner', role: 'status', 'aria-label': 'Guide: ' + step.title, style: { position: 'fixed', top: 'calc(8px + var(--safe-top))', left: '50%', transform: 'translateX(-50%)', width: 'min(94vw, 720px)', background: '#FFFFFF', border: '3px solid #2E7D4F', outline: '3px solid #2E7D4F', outlineOffset: '2px', borderRadius: '14px', padding: '8px 10px', boxShadow: '0 8px 24px rgba(86,28,4,0.22)', pointerEvents: 'auto', display: 'flex', flexDirection: 'column', gap: '7px', ...tourGlowAnim() } },
+      h('div', { id: 'tour-banner', role: 'status', 'aria-label': 'Guide: ' + stepTitle, style: { position: 'fixed', top: 'calc(8px + var(--safe-top))', left: '50%', transform: 'translateX(-50%)', width: 'min(94vw, 720px)', background: '#FFFFFF', border: '3px solid #2E7D4F', outline: '3px solid #2E7D4F', outlineOffset: '2px', borderRadius: '14px', padding: '8px 10px', boxShadow: '0 8px 24px rgba(86,28,4,0.22)', pointerEvents: 'auto', display: 'flex', flexDirection: 'column', gap: '7px', ...tourGlowAnim() } },
         h('div', { style: { minWidth: '0' } },
           h('div', { style: { fontSize: '12px', fontWeight: '700', color: '#A83D0F', letterSpacing: '0.06em' } }, 'GUIDE · ' + (state.tourStep + 1) + ' OF ' + TOUR_STEPS.length),
-          h('div', { style: { fontSize: '13px', fontWeight: '600', color: '#2A2127', lineHeight: '1.3' } }, step.short)
+          h('div', { style: { fontSize: '13px', fontWeight: '600', color: '#2A2127', lineHeight: '1.3' } }, tourText(step.short))
         ),
         h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
           h('button', { onClick: () => { tourExpanded = true; setState({}); }, 'aria-label': 'Show the full guide step', style: { flexShrink: '0', minHeight: '44px', padding: '0 14px', borderRadius: '11px', background: 'rgba(191,76,26,0.10)', color: '#A83D0F', fontSize: '12.5px', fontWeight: '800', cursor: 'pointer' } }, 'More'),
           h('div', { style: { flex: '1' } }),
-          h('button', { onClick: endTour, 'aria-label': 'Skip the rest of the guide', 'data-tour-end': 'true', style: { flexShrink: '0', minHeight: '44px', padding: '0 12px', borderRadius: '11px', background: 'transparent', color: '#6D5247', fontSize: '12.5px', fontWeight: '700', cursor: 'pointer' } }, 'Skip guide'),
+          h('button', { onClick: endTour, 'data-tour-end': 'true', style: { flexShrink: '0', minHeight: '44px', padding: '0 12px', borderRadius: '11px', background: 'transparent', color: '#6D5247', fontSize: '12.5px', fontWeight: '700', cursor: 'pointer' } }, 'Skip guide'),
           // v28's reason for this control standing at all, kept because it is still the reason:
           // replaying the tour to show somebody else around must not force you to add another
           // medication just to get past this step.
-          step.wait ? h('button', { onClick: advanceTour, 'data-tour-next': 'true', style: { flexShrink: '0', minHeight: '44px', padding: '0 18px', borderRadius: '11px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '13px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)', cursor: 'pointer' } }, 'Next') : null
+          stepWaits ? h('button', { onClick: tourNext, 'data-tour-next': 'true', style: { flexShrink: '0', minHeight: '44px', padding: '0 18px', borderRadius: '11px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '13px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)', cursor: 'pointer' } }, 'Next') : null
         )
       )
     );
@@ -5911,10 +5937,10 @@ function renderTourLayer() {
   // taps or scroll -- pointerEvents:'none' lets every gesture pass straight through to the real page.
   return h('div', { id: 'tour-layer', style: { position: 'fixed', inset: '0', zIndex: '80', pointerEvents: 'none' } },
     h('div', { id: 'tour-scrim', style: { position: 'fixed', inset: '0', background: 'rgba(34,14,6,0.28)', pointerEvents: 'none' } }),
-    h('div', { id: 'tour-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': step.title, style: { position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', width: 'min(88vw, 330px)', background: '#FFFFFF', borderRadius: '18px', padding: '18px', boxShadow: '0 18px 50px rgba(86,28,4,0.35)', pointerEvents: 'auto', border: '3px solid #2E7D4F', outline: '3px solid #2E7D4F', outlineOffset: '2px', ...tourGlowAnim() } },
+    h('div', { id: 'tour-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': stepTitle, style: { position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', width: 'min(88vw, 330px)', background: '#FFFFFF', borderRadius: '18px', padding: '18px', boxShadow: '0 18px 50px rgba(86,28,4,0.35)', pointerEvents: 'auto', border: '3px solid #2E7D4F', outline: '3px solid #2E7D4F', outlineOffset: '2px', ...tourGlowAnim() } },
       h('div', { style: { fontSize: '12px', fontWeight: '700', color: '#5C4E52', letterSpacing: '0.07em', marginBottom: '6px' } }, 'GUIDE \u00b7 STEP ' + (state.tourStep + 1) + ' OF ' + TOUR_STEPS.length),
-      h('div', { style: { ...TYPE.title, color: '#A83D0F', marginBottom: '6px' } }, step.title),
-      h('div', { style: { ...TYPE.body, color: '#593E32' } }, step.text),
+      h('div', { style: { ...TYPE.title, color: '#A83D0F', marginBottom: '6px' } }, stepTitle),
+      h('div', { style: { ...TYPE.body, color: '#593E32' } }, tourText(step.text)),
       step.wait ? h('div', { style: { marginTop: '10px', fontSize: '12.5px', fontWeight: '800', color: '#A83D0F' } }, '\ud83d\udc46 ' + step.wait) : null,
       h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '14px', gap: '8px' } },
         h('button', { onClick: endTour, style: { fontSize: '12.5px', fontWeight: '700', color: '#6D5247', background: 'transparent', padding: '8px 8px 8px 0', minHeight: '44px', cursor: 'pointer' } }, 'Skip guide'),
@@ -9477,7 +9503,7 @@ function renderMedicationManager(now) {
       h('div', null,
         h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', color: '#A83D0F' } }, appIcon('pill', 19), h('span', { style: { ...TYPE.label } }, 'Medication management')),
         h('h1', { style: { ...TYPE.display, color: '#2A2127', marginTop: '5px' } }, 'Meds'),
-        medsEmpty ? null : h('div', { 'data-meds-blurb': 'true', style: { ...TYPE.caption, color: '#554A52', marginTop: '5px', maxWidth: '470px', lineHeight: '1.4' } }, 'Review, add, edit, or remove the active medication list. Configuration is stored on this device; dose history stays intact.')
+        sortedMeds.length ? h('div', { 'data-meds-blurb': 'true', style: { ...TYPE.caption, color: '#554A52', marginTop: '5px', maxWidth: '470px', lineHeight: '1.4' } }, 'Review, add, edit, or remove the active medication list. Configuration is stored on this device; dose history stays intact.') : null
       ),
       medsEmpty ? null : h('button', { onClick: () => openMedicationEditor(null), 'data-tour': 'meds-add', style: { flexShrink: '0', minHeight: '44px', padding: '0 12px', display: 'inline-flex', alignItems: 'center', gap: '5px', borderRadius: '11px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '12.5px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)' } }, appIcon('plus', 16), 'Add')
     ),
@@ -9972,7 +9998,7 @@ const CHANGELOG = [
     points: [
       'The Meds tab now shows you how to add your first medication instead of looking empty.',
       'Every step of the welcome guide has a Next button, so you can\u2019t get stuck on one.',
-      'If notifications are blocked, Settings now says how to allow them and has a Check again button.',
+      'If notifications are blocked, Settings now explains how to turn them back on, and has a button to re-check once you have.',
     ] },
   { v: 'app-v95', date: 'Dec 2, 2026', title: 'The time field stays open',
     points: [
@@ -14443,7 +14469,7 @@ if (typeof window !== 'undefined') {
   window.__v96Test = {
     tourStepNow: () => state.tourStep,
     tourStepCount: () => TOUR_STEPS.length,
-    waitSteps: () => TOUR_STEPS.map((st, i) => (st && st.short) ? i : -1).filter(i => i >= 0),
+    waitSteps: () => TOUR_STEPS.map((st, i) => (st && !st.next) ? i : -1).filter(i => i >= 0),
     notifRecheckSource: () => String(notifRecheck) };
   window.__whatsNewTest = { latest: whatsNewLatest, all: () => CHANGELOG, shouldShow: whatsNewShouldShow, key: WHATS_NEW_KEY, olderUnseen: whatsNewOlderUnseenCount, firstEver: () => whatsNewFirstEver };
   // The temperature thresholds, so a suite can check that the line DRAWN on the chart carries
