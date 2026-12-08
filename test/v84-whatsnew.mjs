@@ -560,6 +560,22 @@ section('7e. SCROLLING AWAY FROM A FIELD YOU JUST TYPED IN MUST STICK');
   // above does -- lets that timer expire harmlessly and measures nothing. So this scrolls INSIDE the
   // window, and then does nothing at all for long enough that any pending scroll would have run.
   const p = await freshPage(true);
+  // A SHORTER PHONE, AND THE REASON IS WORTH WRITING DOWN RATHER THAN JUST CHANGING THE NUMBER.
+  //
+  // app-v96 stopped printing "Review, add, edit, or remove the active medication list ... dose
+  // history stays intact" on a Meds screen with no active medications, because every clause of it
+  // is false there. That is a correct fix -- the audit asked for it -- and it makes this screen
+  // 59px shorter, which moved `#med-doses-text` from bottom=879 to bottom=820 in an 844px
+  // viewport. The precondition below then failed: on that phone the field is fully in view, so
+  // there is genuinely nothing for the nudge to do and the assertion under it was measuring
+  // nothing.
+  //
+  // The tempting repair was to put the false sentence back, which is fixing a test by breaking
+  // the app. The honest one is to run the scenario on a phone where the condition still exists.
+  // 700px is a real device height -- smaller than the 844 this was written on, larger than an
+  // iPhone SE -- and a small screen is where a field being left under the keyboard actually
+  // bites, so this is a stricter place to ask the question, not a weaker one.
+  await p.setViewportSize({ width: 390, height: 700 });
   await p.getByRole('button', { name: /^Meds/ }).first().click();
   await p.waitForTimeout(700);
   await p.locator('[data-tour="meds-add"]').first().click();
