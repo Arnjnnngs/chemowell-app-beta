@@ -1,4 +1,4 @@
-AUDITED-COMMIT: 44f54d8e04e7b55beca92594c4654f557e7d635b
+AUDITED-COMMIT: d18ee1a38b711838aaf1ce7b2adee7d29d906578
 VERDICT: SHIP
 
 # Designer pass — app-v96
@@ -62,3 +62,61 @@ Chromium only. **No iPhone and nothing on a real phone** — this sandbox cannot
 rendering. Specifically unverified: the padlock-icon wording in the blocked-notifications copy on
 iOS Safari, where web notifications additionally require the app to be installed to the Home
 Screen. Worth one look on a real iPhone before this copy is relied on.
+
+
+---
+
+## SECOND PASS, after the audit's fixes — re-run on the build that is actually shipping
+
+The pass above was run before the independent audit, which returned DO NOT SHIP and changed the
+UI materially: the guide banner's controls, the words of step 5, the Meds screen's header, and the
+"More" button's accessible name. **A Designer sign-off on a build that is not the one shipping is
+an artefact that exists without having checked anything**, which is the shape this project keeps
+being caught by, so the whole pass was run again on the current head.
+
+The gate does not require this — it checks that a DESIGN report for the version exists and is not
+empty, and the "must be current" rule applies to the AUDIT and PM stages. It was re-run anyway,
+because the question the seat exists to answer is about the screens that ship.
+
+### Surfaces walked this time
+
+| Surface | State | Widths |
+|---|---|---|
+| Guide banner | step 2, waiting for a tap | 320 / 360 / 390 |
+| **Guide step 5** | **a medication was added** | 320 / 360 / 390 |
+| **Guide step 5** | **nothing was added — the sentence the audit blocked over** | 320 / 360 / 390 |
+| Meds tab | zero medications | 320 / 360 / 390 |
+| **Meds tab** | **everything archived — the state finding 11 changed** | 320 / 360 / 390 |
+| Settings → Notifications | denied, before the recheck | 320 / 360 / 390 |
+| Settings → Notifications | denied, after the recheck | 320 / 360 / 390 |
+
+### Result
+
+No control under 44px. Nothing outside the viewport at any width. No clipped text. No horizontal
+page scroll. No console errors from the app.
+
+### The one that mattered, read rather than measured
+
+Step 5, at 320px, with nothing added, now reads:
+
+> GUIDE · 5 OF 10 — **Now tap Home at the bottom.**
+
+and expanded:
+
+> **That's the Meds tab** — You can add medications there whenever you're ready, the Add button is
+> always on that screen. Now tap Home to see your daily view.
+
+With a medication genuinely saved, the same step reads:
+
+> **Nice work!** — Your first medication is in, add the rest the same way any time. Now tap Home
+> to see your daily view.
+
+Both true. The congratulation is gone from the path that did not earn it and kept on the path that
+did — which is the half that matters, because a conditional that never fires would satisfy every
+check about what the guide must not say while quietly removing a sentence people should see.
+
+### Still deliberately exempt
+
+Chromium only. No iPhone, nothing on a real phone. The padlock-icon wording in the blocked-
+notifications copy remains unverified on iOS Safari, where web notifications additionally require
+the app to be installed to the Home Screen.
