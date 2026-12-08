@@ -243,3 +243,103 @@ assert s.count(old)==1
 io.open(p,'w',encoding='utf-8').write(s.replace(old,new))
 MUT
 }
+
+# ---- The audit's four blocks, each made true again. If any of these survives, the fix for it is
+# ---- resting on nothing and the next session will rebuild the defect.
+
+MUTANT_DESC_18="the forward button only increments the step again -- the audit's BLOCK 1, restored"
+mutant_18() {
+  python3 - <<'MUT'
+import io
+p='index.html'; s=io.open(p,encoding='utf-8').read()
+old = """  const step = TOUR_STEPS[state.tourStep];
+  if (step && typeof step.onNext === 'function') { step.onNext(); return; }
+  advanceTour();"""
+assert s.count(old)==1
+io.open(p,'w',encoding='utf-8').write(s.replace(old,"  advanceTour();"))
+MUT
+}
+
+MUTANT_DESC_19="the guide congratulates you on a medication you never added -- BLOCK 1's sentence"
+mutant_19() {
+  python3 - <<'MUT'
+import io
+p='index.html'; s=io.open(p,encoding='utf-8').read()
+old = "    short: () => (state.meds || []).length ? 'Medication saved! Now tap Home at the bottom.' : 'Now tap Home at the bottom.',"
+assert s.count(old)==1
+io.open(p,'w',encoding='utf-8').write(s.replace(old,"    short: () => 'Medication saved! Now tap Home at the bottom.',"))
+MUT
+}
+
+MUTANT_DESC_20="the congratulation branch can never fire, so the negative checks pass on nothing"
+# THE OTHER DIRECTION, and the one a careless fix produces: make the conditional always take the
+# empty arm and every check about what the guide must NOT say goes green for free.
+mutant_20() {
+  python3 - <<'MUT'
+import io
+p='index.html'; s=io.open(p,encoding='utf-8').read()
+old = "    short: () => (state.meds || []).length ? 'Medication saved! Now tap Home at the bottom.' : 'Now tap Home at the bottom.',"
+assert s.count(old)==1
+s = s.replace(old,"    short: () => 'Now tap Home at the bottom.',")
+old2 = """    title: () => (state.meds || []).length ? 'Nice work!' : 'That’s the Meds tab',"""
+assert s.count(old2)==1
+io.open(p,'w',encoding='utf-8').write(s.replace(old2,"""    title: () => 'That’s the Meds tab',"""))
+MUT
+}
+
+MUTANT_DESC_21="the escape's accessible name stops containing its visible label -- BLOCK 2 and BLOCK 3"
+mutant_21() {
+  python3 - <<'MUT'
+import io
+p='index.html'; s=io.open(p,encoding='utf-8').read()
+old = "          h('button', { onClick: endTour, 'data-tour-end': 'true',"
+assert s.count(old)==1
+io.open(p,'w',encoding='utf-8').write(s.replace(old,"          h('button', { onClick: endTour, 'aria-label': 'Skip the rest of the guide', 'data-tour-end': 'true',"))
+MUT
+}
+
+MUTANT_DESC_22="Help tells you to tap a guide control that does not exist -- BLOCK 4, restored"
+mutant_22() {
+  python3 - <<'MUT'
+import io
+p='index.html'; s=io.open(p,encoding='utf-8').read()
+old = "\"If you'd rather not do it now, tap **Next**. The guide moves on and does that step for you where it can.\""
+assert s.count(old)==1
+io.open(p,'w',encoding='utf-8').write(s.replace(old,"\"If you'd rather move on, tap **Skip this step**.\""))
+MUT
+}
+
+MUTANT_DESC_23="the 'still blocked' reply survives leaving the screen again"
+mutant_23() {
+  python3 - <<'MUT'
+import io
+p='index.html'; s=io.open(p,encoding='utf-8').read()
+old = """  if (state.toast) { next.toast = null; clearTimeout(toastTimer); }
+  notifRecheckedStillBlocked = false;"""
+assert s.count(old)==1
+io.open(p,'w',encoding='utf-8').write(s.replace(old,"  if (state.toast) { next.toast = null; clearTimeout(toastTimer); }"))
+MUT
+}
+
+MUTANT_DESC_24="the active-list description returns over a fully archived list"
+mutant_24() {
+  python3 - <<'MUT'
+import io
+p='index.html'; s=io.open(p,encoding='utf-8').read()
+old = "        sortedMeds.length ? h('div', { 'data-meds-blurb': 'true',"
+assert s.count(old)==1
+io.open(p,'w',encoding='utf-8').write(s.replace(old,"        !medsEmpty ? h('div', { 'data-meds-blurb': 'true',"))
+MUT
+}
+
+MUTANT_DESC_25="an allowlisted name stops existing, so the Help check quietly excuses a ghost"
+# 4.0c is only as honest as the list of things it forgives. This renames one of them in the app.
+mutant_25() {
+  python3 - <<'MUT'
+import io
+p='index.html'; s=io.open(p,encoding='utf-8').read()
+old = "secLabel('How-to guide')"
+assert s.count(old)==1
+io.open(p,'w',encoding='utf-8').write(s.replace(old,"secLabel('Walkthrough')"))
+MUT
+}

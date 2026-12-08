@@ -188,8 +188,8 @@ console.log('\n1. The welcome guide: a visible way forward on every step that wa
 }
 {
   const { ctx, page } = await open({ meds: [], tourDone: false });
-  await page.locator('#tour-card button:has-text("Show me")').first().click();
-  await page.waitForTimeout(300);
+  { const sm = page.locator('#tour-card button:has-text("Show me")').first();
+    if (await sm.count()) { await sm.click(); await page.waitForTimeout(300); } }
   const at = await step(page);
   ok('1.6 the step Celine reported is reached', at === 1, 'step index ' + at);
   ok('1.7 that step carries the forward button', (await page.locator('[data-tour-next]').count()) === 1);
@@ -200,8 +200,9 @@ console.log('\n1. The welcome guide: a visible way forward on every step that wa
   ok('1.8 no control in the banner is labelled bare "Skip"', !labels.includes('Skip'), JSON.stringify(labels));
   ok('1.9 the 11.5px underlined "Skip this step" link is gone', !labels.includes('Skip this step'), JSON.stringify(labels));
   ok('1.10 the whole-guide escape is still there, named differently', labels.includes('Skip guide'), JSON.stringify(labels));
-  const nextName = await page.locator('[data-tour-next]').first().textContent();
-  ok('1.11 the forward control and the escape do not share a label', nextName.trim() !== 'Skip guide', nextName);
+  const nextLoc = page.locator('[data-tour-next]').first();
+  const nextName = (await nextLoc.count()) ? ((await nextLoc.textContent()) || '').trim() : '';
+  ok('1.11 the forward control and the escape do not share a label', !!nextName && nextName !== 'Skip guide', JSON.stringify(nextName));
 
   // AND THE ORIGINAL PATH MUST NOT REGRESS. Tapping the real tab is still how the guide is meant
   // to be driven; the button is the way out for someone who cannot find it.
@@ -215,8 +216,8 @@ console.log('\n1. The welcome guide: a visible way forward on every step that wa
 }
 {
   const { ctx, page } = await open({ meds: [], tourDone: false });
-  await page.locator('#tour-card button:has-text("Show me")').first().click();
-  await page.waitForTimeout(300);
+  { const sm = page.locator('#tour-card button:has-text("Show me")').first();
+    if (await sm.count()) { await sm.click(); await page.waitForTimeout(300); } }
   const before = await step(page);
   await page.locator('[data-tour-next]').first().click();
   await page.waitForTimeout(350);
@@ -236,24 +237,24 @@ console.log('\n1. The welcome guide: a visible way forward on every step that wa
 // button EXISTS and whether the walk TERMINATES. A guide can satisfy both while lying.
 {
   const { ctx, page } = await open({ meds: [], tourDone: false });
-  await page.locator('#tour-card button:has-text("Show me")').first().click();
-  await page.waitForTimeout(300);
-  await page.locator('[data-tour-next]').first().click();
-  await page.waitForTimeout(500);
+  { const sm = page.locator('#tour-card button:has-text("Show me")').first();
+    if (await sm.count()) { await sm.click(); await page.waitForTimeout(300); } }
+  const n1 = page.locator('[data-tour-next]').first();
+  if (await n1.count()) { await n1.click(); await page.waitForTimeout(500); }
   ok('1.14 Next on "tap Meds" actually goes to Meds', await page.evaluate(() => window.__v96Test.view ? window.__v96Test.view() === 'meds' : null) !== false,
     'the instruction the step gave must be the thing the button does');
   ok('1.14b and the step it lands on can be followed', (await page.locator('[data-tour="meds-add"]').count()) === 1,
     'step says "tap Add"; Add must be on screen');
-  await page.locator('[data-tour-next]').first().click();
-  await page.waitForTimeout(500);
+  const n2 = page.locator('[data-tour-next]').first();
+  if (await n2.count()) { await n2.click(); await page.waitForTimeout(500); }
   ok('1.15 Next on "tap Add" actually opens the medication editor', (await page.locator('[data-tour="med-editor"]').count()) === 1);
   await ctx.close();
 }
 {
   // THE SENTENCE ITSELF, on the path that reaches it with nothing added.
   const { ctx, page } = await open({ meds: [], tourDone: false });
-  await page.locator('#tour-card button:has-text("Show me")').first().click();
-  await page.waitForTimeout(300);
+  { const sm = page.locator('#tour-card button:has-text("Show me")').first();
+    if (await sm.count()) { await sm.click(); await page.waitForTimeout(300); } }
   const seen = [];
   let guard = 0;
   while ((await step(page)) !== null && guard++ < 14) {
@@ -299,8 +300,8 @@ console.log('\n1. The welcome guide: a visible way forward on every step that wa
   // "Skip the rest of the guide" over a button saying "Skip guide". The same edit also un-broke
   // test/v84-whatsnew.mjs, which resolves that control by its visible name and found zero.
   const { ctx, page } = await open({ meds: [], tourDone: false });
-  await page.locator('#tour-card button:has-text("Show me")').first().click();
-  await page.waitForTimeout(300);
+  { const sm = page.locator('#tour-card button:has-text("Show me")').first();
+    if (await sm.count()) { await sm.click(); await page.waitForTimeout(300); } }
   const names = await page.evaluate(() => [...document.querySelectorAll('#tour-banner button')].map(b => ({
     visible: (b.textContent || '').trim(), accessible: (b.getAttribute('aria-label') || b.textContent || '').trim() })));
   const bad = names.filter(n => n.visible && !n.accessible.toLowerCase().includes(n.visible.toLowerCase()));
@@ -333,8 +334,8 @@ console.log('\n2. The Meds tab tells a new user what to do');
   // about a notice printed over nothing, which this file already carries twice.
   ok('2.10 the screen does not describe managing a list that does not exist',
     (await page.locator('[data-meds-blurb]').count()) === 0);
-  await page.locator('[data-meds-empty] button').first().click();
-  await page.waitForTimeout(450);
+  const emptyBtn = page.locator('[data-meds-empty] button').first();
+  if (await emptyBtn.count()) { await emptyBtn.click(); await page.waitForTimeout(450); }
   ok('2.3 its button opens the medication editor', (await page.locator('[data-tour="med-editor"]').count()) === 1);
   ok('2.4 the empty state steps aside once the editor is open', (await page.locator('[data-meds-empty]').count()) === 0);
   await ctx.close();
@@ -415,8 +416,8 @@ console.log('\n3. Blocked notifications have a way out, and Help names it correc
   // The "still blocked" line is module-level state. Its words are true whenever it renders -- that
   // branch only exists while permission is denied -- but it reappearing with no tap reads as a
   // reply to a question nobody just asked.
-  await page.locator('[data-notif-recheck]').click();
-  await page.waitForTimeout(250);
+  const rc2 = page.locator('[data-notif-recheck]');
+  if (await rc2.count()) { await rc2.click(); await page.waitForTimeout(250); }
   ok('3.13 tapping it leaves a result', (await page.locator('[data-notif-recheck-result]').count()) === 1);
   await gotoTab(page, 'Home');
   await page.waitForTimeout(350);
@@ -458,8 +459,8 @@ console.log('\n3. Blocked notifications have a way out, and Help names it correc
       if (l) labels.add(l);
   };
   await collect();                                                   // step 1, the card
-  await page.locator('#tour-card button:has-text("Show me")').first().click();
-  await page.waitForTimeout(300);
+  { const sm = page.locator('#tour-card button:has-text("Show me")').first();
+    if (await sm.count()) { await sm.click(); await page.waitForTimeout(300); } }
   await collect();                                                   // step 2, the banner
   await page.locator('#tour-banner button:has-text("More")').first().click();
   await page.waitForTimeout(300);
