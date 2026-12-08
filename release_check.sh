@@ -946,7 +946,18 @@ fi
 #     open. Every other check in this file photographs a still frame, and a rebuilt tree looks
 #     identical in a screenshot: same markup, same value, different node. Aaron reported the log
 #     sheet's time field closing itself on the second dose of a pair; what it measures is node
-#     identity across the timers that fire underneath. 12 checks, ~31s.
+#     identity across the timers that fire underneath. 29 checks, ~78s.
+#   v96-ux-gaps -- the only instrument here that drives the WELCOME GUIDE, and the only one that
+#     reads a Help entry and the control it describes in the same breath. Celine's walkthrough
+#     found three gaps that every gate in this file passed over, because none of them is a defect
+#     in anything: an empty state that was missing, a button that was not there, and Help naming a
+#     control that exists on the other build. It also pins the two findings that did NOT reproduce
+#     -- the drawer's left edge at three widths, the menu button's accessible name -- so that
+#     "measured once and fine" cannot rot the way Rule 7's list did. 44 checks, ~95s.
+#   v96-stale-figures -- BACKLOG M50's ratchet, and the cheapest check in this file: no browser, no
+#     server, it reads the repository. Five hand-written figures went stale across app-v94 and
+#     app-v95, each read as true by a later session. It derives every number from the thing it
+#     counts and fails if the prose drifts either way. ~1s, so it runs FIRST.
 #   v85-profile-reminders -- WIRED IN HERE in the app-v94 delta, and it existed since app-v85.
 #     The app-v93 audit found it (F3) and said so: that release edited the very function this suite
 #     exists to guard and the gate did not run it. 43 checks, ~31s. Same omission as v90-chart-axes
@@ -961,7 +972,7 @@ fi
 #     which overflow-scan cannot see: it compares each element against its own box, one at a
 #     time, and reported the app-v92 defect as "over by 5px" when what was on the screen was
 #     a medication name printed across the time and the dose.
-for SUITE in test/v76-properties-equivalence.mjs test/v76-empty-window-render.mjs test/v89-everything-free.mjs test/v84-whatsnew.mjs test/contrast-scan.mjs test/overflow-scan.mjs test/v90-chart-axes.mjs test/v92-pill-clearance.mjs test/v92-text-collisions.mjs test/v93-profile-notifications.mjs test/v94-window-coverage.mjs test/v85-profile-reminders.mjs test/v95-sheet-stability.mjs "$RC_DESIGNER_SUITE"; do
+for SUITE in test/v96-stale-figures.mjs test/v96-ux-gaps.mjs test/v76-properties-equivalence.mjs test/v76-empty-window-render.mjs test/v89-everything-free.mjs test/v84-whatsnew.mjs test/contrast-scan.mjs test/overflow-scan.mjs test/v90-chart-axes.mjs test/v92-pill-clearance.mjs test/v92-text-collisions.mjs test/v93-profile-notifications.mjs test/v94-window-coverage.mjs test/v85-profile-reminders.mjs test/v95-sheet-stability.mjs "$RC_DESIGNER_SUITE"; do
   # A dead suite makes the next eleven minutes meaningless, so the parse gate above stops this
   # loop rather than feeding it a file node cannot read. The rest of the gate still runs and
   # still reports, and this is what makes the parse gate falsifiable in a second instead of in

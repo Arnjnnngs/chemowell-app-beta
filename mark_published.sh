@@ -55,6 +55,39 @@ fi
 # defect that costs the most (see Rule 7 and BACKLOG M50).
 DATE=$(date -u +%F)
 
+# AND THE CHANGELOG ENTRY HAS TO AGREE WITH IT. BACKLOG M50's third item, closed here.
+#
+# The patient-facing CHANGELOG date is written by hand when the entry is written, and the release
+# then spends days in the chain: app-v94 said Nov 10 and reached Aaron on the 13th, app-v95 said
+# Nov 14 and went live on Dec 2. Nothing computes from that field, so nothing ever went red -- the
+# app just told a person on a screen that an update arrived eighteen days before it did.
+#
+# This is the moment the true date exists, so this is where it is checked. test/v96-stale-figures.mjs
+# guards the other side (the entry for the version already recorded here must match the date already
+# recorded here); together they close the loop. A failure is loud and refuses to write, rather than
+# being corrected silently: this script must not edit index.html, and a publish record that
+# disagrees with what the user is being shown is exactly the thing not to paper over.
+ENTRY_DATE=$(git show "$SHA":index.html   | grep -o "{ v: '$VERSION', date: '[^']*'" | head -1 | sed "s/.*date: '\(.*\)'/\1/")
+if [ -z "$ENTRY_DATE" ]; then
+  echo "❌ Commit $SHA has no CHANGELOG entry for $VERSION. Nothing written."
+  echo "   Every release the user can see needs an entry they can read. Add one and re-run."
+  exit 1
+fi
+ENTRY_ISO=$(python3 -c "
+import datetime, sys
+try:
+    print(datetime.datetime.strptime(sys.argv[1], '%b %d, %Y').strftime('%Y-%m-%d'))
+except ValueError:
+    print('')
+" "$ENTRY_DATE")
+if [ "$ENTRY_ISO" != "$DATE" ]; then
+  echo "❌ The changelog entry for $VERSION is dated \"$ENTRY_DATE\" and today is $DATE."
+  echo "   Nothing written. That date is on a screen a patient reads, and it is the field this"
+  echo "   project has got wrong three releases running (BACKLOG M50)."
+  echo "   Fix the date in the CHANGELOG entry, commit, push that commit, and re-run this."
+  exit 1
+fi
+
 python3 - "$SHA" "$VERSION" "$CACHE" "$DATE" <<'PY'
 import json, sys, io
 sha, version, cache, date = sys.argv[1:5]
