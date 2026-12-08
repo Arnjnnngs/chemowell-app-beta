@@ -1,0 +1,43 @@
+=== BASELINE (no mutant) -- every check must be green before any of them mean anything
+22 checks: 22 passed, 0 failed
+
+=== MUTANT 1: app-v95's changelog entry is dated Nov 14 again -- it shipped Dec 2
+  FAIL  3.4 THE LIVE ENTRY IS DATED THE DAY IT WENT LIVE — changelog says Nov 14, 2026 (2026-11-14), PUBLISHED.json says 2026-12-02
+22 checks: 21 passed, 1 failed
+
+=== MUTANT 2: the coverage comment says THREE again -- the app-v94 defect, restored
+  FAIL  1.6 THE STATED COUNT MATCHES THE SITES NAMED — comment says 3, names 6: ["missedDosesFor","status","doseProgressToday","medWindowDueAt","dueRemindersAt","cancelReminderForEntry"]
+22 checks: 21 passed, 1 failed
+
+=== MUTANT 3: 'all four call sites' says five again -- the other app-v94 defect, restored
+  FAIL  2.4 index.html STATES THE REAL NUMBER OF CALL SITES — says five (5), there are 4
+22 checks: 21 passed, 1 failed
+
+=== MUTANT 4: a FIFTH medWindowDueAt call site appears and the comment is not updated
+  FAIL  2.4 index.html STATES THE REAL NUMBER OF CALL SITES — says four (4), there are 5
+  FAIL  2.4 falsify/mutants-v94-coverage.sh STATES THE REAL NUMBER OF CALL SITES — says four (4), there are 5
+22 checks: 20 passed, 2 failed
+
+=== MUTANT 5: one site is dropped from the comment's list while the count still says SIX
+  FAIL  1.6 THE STATED COUNT MATCHES THE SITES NAMED — comment says 6, names 5: ["missedDosesFor","status","doseProgressToday","medWindowDueAt","cancelReminderForEntry"]
+22 checks: 21 passed, 1 failed
+
+=== MUTANT 6: the comment names a site that no longer exists under that name
+  FAIL  1.8 every site it names is a real function in the file — ["cancelReminderForDose"]
+  FAIL  1.9 every named site routes through the one walk, which is what the comment claims — not reaching it: ["cancelReminderForDose"]
+22 checks: 20 passed, 2 failed
+
+=== MUTANT 7: a named site stops routing through the one walk, which is the comment's real claim
+  FAIL  1.9 every named site routes through the one walk, which is what the comment claims — not reaching it: ["doseProgressToday"]
+22 checks: 21 passed, 1 failed
+
+=== MUTANT 8: the release was published on a different day than the entry claims
+  FAIL  3.4 THE LIVE ENTRY IS DATED THE DAY IT WENT LIVE — changelog says Dec 2, 2026 (2026-12-02), PUBLISHED.json says 2026-11-14
+22 checks: 21 passed, 1 failed
+
+=== MUTANT 9: the new entry is buried below an older one instead of being first
+  FAIL  3.6 the newest entry is the version being built — CHANGELOG head app-v95, APP_VERSION app-v96
+22 checks: 21 passed, 1 failed
+
+=== 9 mutant(s) caught, 0 survived unexpectedly, 0 could not be measured, 0 anchor(s) stale
+=== 0 over-block control(s) correctly stayed green, 0 over-block(s) fired, 0 known open hole(s)
