@@ -1520,6 +1520,36 @@ From the Enhancer pass on the screens app-v96 touched. Both are proposals; Aaron
 
 ### M51 — `verify-live.yml` is red on main and hides the deploy check behind it (M)
 
+**RE-MEASURED 2026-12-08, and this entry was itself stale — which is the defect M50 exists for,
+in the backlog rather than in the code.** It said two suites were failing on the runner. Against
+the latest run on main (run `46784218729`, 2026-12-02) there are **four**:
+
+| Suite | What the runner reports |
+|---|---|
+| `contrast-scan` | 326/327 — *"Reports / Temperature (1 of 54 below AA)"* |
+| `overflow-scan` | crashes |
+| `v94-window-coverage` | *"tonight's dose alarm is armed before anything is logged"* — `{"armedCount":0,"tonightId":null,"cancelled":[]}`, so every notification-path check fails |
+| `v85-profile-reminders` | 10 failed, and it only RAN 31 of its 43 checks: *"the card is in the `on` state \| state=other"*. Its own figure ratchet fired: *"README says 43/43, this run counts 31"* |
+
+**All four pass locally.** So this is a runner-environment gap, not an app defect — those suites
+need something the GitHub runner does not give them (the stubbed Capacitor bridge, and/or the
+`Notification` API in that headless context). Saying that plainly matters: "four suites are red on
+main" reads like a broken app, and it is not one.
+
+**Worth knowing for whoever picks this up:** `test/v85-profile-reminders.mjs` already carries a
+ratchet comparing its own check count against the README figure — which is the shape M53 proposes
+generalising to the gate. There is a working precedent in this repo already.
+
+**Stated in advance for app-v96's push, so a known failure is not read as a new one:** verify-live
+will still be red. `test/v96-stale-figures.mjs` needs no browser and should pass there.
+`test/v96-ux-gaps.mjs` is browser-driven like v94 and v85, so it may well fail on the runner too.
+Neither changes whether the release is sound — the gate that governs that is `release_check.sh` run
+here — but if the runner's list grows from four to five, that is why.
+
+#### The original entry follows.
+
+### M51 (original) — `verify-live.yml` is red on main and hides the deploy check behind it (M)
+
 Found while promoting app-v94 on 14 November. Two defects, and the second is the one that matters.
 
 **It has been red since app-v92.** That run failed two suites that are green in the sandbox and
