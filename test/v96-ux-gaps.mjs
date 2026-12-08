@@ -141,6 +141,15 @@ const minH = (page, sel) => page.evaluate((s) => {
   return el ? Math.round(el.getBoundingClientRect().height) : -1;
 }, sel);
 const gotoTab = (page, name) => page.getByRole('button', { name, exact: true }).click();
+// The drawer deliberately refuses to open during the guide (openDrawer bails when tourStep is
+// set, so the drawer cannot bury the tour card). Any check that needs a real screen has to leave
+// the guide first, or it measures an empty string and passes on nothing.
+const endGuide = async (page) => {
+  for (const sel of ['#tour-banner button:has-text("Skip guide")', '#tour-card button:has-text("Skip guide")']) {
+    const b = page.locator(sel).first();
+    if (await b.count() && await b.isVisible().catch(() => false)) { await b.click(); await page.waitForTimeout(350); return; }
+  }
+};
 const settings = async (page) => {
   await page.locator('[data-tour="menu-btn"]').click();
   await page.waitForTimeout(350);
@@ -483,12 +492,32 @@ console.log('\n3. Blocked notifications have a way out, and Help names it correc
   ok('4.0c EVERY control the guide\u2019s Help names is one the guide really shows',
     ghosts.length === 0,
     'named but not on the guide: ' + JSON.stringify(ghosts) + ' | real labels: ' + JSON.stringify([...labels]));
-  // ANTI-ROT, the half that keeps the allowlist honest. An exemption list nobody checks is how
-  // this repo's last exemption list went wrong -- four names in it were never layers at all. Every
-  // name excused above must still exist somewhere a person can reach.
-  const deadExemptions = [...NOT_A_GUIDE_CONTROL].filter(n => !src.includes('>' + n + '<') && !src.includes(JSON.stringify(n).slice(1, -1)));
-  ok('4.0d and nothing is excused that no longer exists anywhere in the app',
-    deadExemptions.length === 0, JSON.stringify(deadExemptions));
+  // ANTI-ROT, the half that keeps the allowlist honest -- AND THE FIRST VERSION OF IT WAS
+  // CIRCULAR, which the corpus caught and no amount of reading would have.
+  //
+  // It asked whether each excused name appears in the page SOURCE. The page source contains the
+  // Help entry that names it. So "How-to guide" was present because the FAQ mentioning it was
+  // present: the check confirmed itself. Mutant 25 renames the real Settings heading to
+  // "Walkthrough" and the check stayed green over a genuinely dead exemption -- precisely the
+  // failure this half exists to prevent, inside the half that exists to prevent it.
+  //
+  // It reads RENDERED SCREENS now. A name is excused only if a person can actually find it: in
+  // the menu drawer, or on the Settings screen the guide's Help sends them to.
+  await endGuide(page);
+  await page.locator('[data-tour="menu-btn"]').click();
+  await page.waitForTimeout(350);
+  const drawerText = await page.evaluate(() => (document.getElementById('app-drawer') || {}).innerText || '');
+  await page.locator('#app-drawer button:has-text("Settings")').first().click();
+  await page.waitForTimeout(600);
+  const settingsText = await page.evaluate(() => document.getElementById('root').innerText);
+  // CASE-INSENSITIVE, because secLabel renders a section heading in capitals: the Settings screen
+  // says "HOW-TO GUIDE" where the Help entry writes "How-to guide". Comparing exactly made this
+  // check fail on a healthy build, which is the other way for a check to be useless.
+  const reachable = (drawerText + '\n' + settingsText).toLowerCase();
+  const deadExemptions = [...NOT_A_GUIDE_CONTROL].filter(n => n !== 'GUIDE' && !reachable.includes(n.toLowerCase()));
+  ok('4.0d and nothing is excused that a person can no longer find on a real screen',
+    deadExemptions.length === 0,
+    'excused but not rendered anywhere reachable: ' + JSON.stringify(deadExemptions));
   await ctx.close();
 }
 
