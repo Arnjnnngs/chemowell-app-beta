@@ -1,39 +1,44 @@
+27 anchors across 25 mutants
+every anchor matches exactly once
 === BASELINE (no mutant) -- every check must be green before any of them mean anything
-50 checks: 50 passed, 0 failed
+67 checks: 67 passed, 0 failed
 
 === MUTANT 1: the guide's forward button is gone -- Celine's reported defect, restored
   FAIL  1.3 EVERY wait-for-a-tap step offers the forward button — steps without one: [1]
   FAIL  1.5 walking it with that button alone reaches the end — left on step 1
   FAIL  1.7 that step carries the forward button
-  FAIL  the suite threw: locator.textContent: Timeout 30000ms exceeded.
-11 checks: 7 passed, 4 failed
+  FAIL  1.11 the forward control and the escape do not share a label — ""
+  FAIL  the suite threw: locator.click: Timeout 30000ms exceeded.
+14 checks: 9 passed, 5 failed
 
 === MUTANT 2: the forward control is the old 11.5px underlined link again
   FAIL  1.4 the forward button clears the 44px touch floor on every such step — ["1:18px","2:18px","3:18px","4:18px"]
   FAIL  1.9 the 11.5px underlined "Skip this step" link is gone — ["More","Skip guide","Skip this step"]
-50 checks: 48 passed, 2 failed
+  FAIL  4.0c EVERY control the guide’s Help names is one the guide really shows — named but not on the guide: ["Next"] | real labels: ["Skip guide","Show me","More","Skip this step","Back","Got it"]
+67 checks: 64 passed, 3 failed
 
 === MUTANT 3: the whole-guide escape is called 'Skip' again, beside the forward control
   FAIL  1.8 no control in the banner is labelled bare "Skip" — ["More","Skip","Next"]
   FAIL  1.10 the whole-guide escape is still there, named differently — ["More","Skip","Next"]
-50 checks: 48 passed, 2 failed
+67 checks: 65 passed, 2 failed
 
 === MUTANT 4: the Meds tab has no empty state -- Celine's reported defect, restored
   FAIL  1.12b and the step it lands on has something to highlight on an EMPTY Meds screen — this is the brand-new-user path: no medications, step 3 points at the Add control
+  FAIL  1.14b and the step it lands on can be followed — step says "tap Add"; Add must be on screen
   FAIL  2.1 with no medications the Meds tab has an empty state
   FAIL  2.2 its button clears the 44px touch floor — -1px
   FAIL  2.8 exactly one control carries the guide’s Add target — 0
   FAIL  2.9 and it is the empty state’s own button
-  FAIL  the suite threw: locator.click: Timeout 30000ms exceeded.
-20 checks: 14 passed, 6 failed
+  FAIL  2.3 its button opens the medication editor
+67 checks: 60 passed, 7 failed
 
 === MUTANT 5: the empty state is shown over the open medication form
   FAIL  2.4 the empty state steps aside once the editor is open
-50 checks: 49 passed, 1 failed
+67 checks: 66 passed, 1 failed
 
 === MUTANT 6: 'No medications yet' is printed over a screen listing removed medications
   FAIL  2.7 and the empty state stays away, because the screen is not bare
-50 checks: 49 passed, 1 failed
+67 checks: 66 passed, 1 failed
 
 === MUTANT 7: blocked notifications have no control again -- Celine's reported defect, restored
   FAIL  3.1 the blocked state offers a control at all
@@ -41,54 +46,93 @@
   FAIL  3.4 tapping it while still blocked says so rather than looking dead
   FAIL  3.6 and the screen says notifications are on
   FAIL  the suite threw: locator.textContent: Timeout 30000ms exceeded.
-35 checks: 30 passed, 5 failed
+44 checks: 39 passed, 5 failed
 
 === MUTANT 8: 'Check again' reads the answer but never re-renders, so the screen never changes
   FAIL  3.4 tapping it while still blocked says so rather than looking dead
-50 checks: 49 passed, 1 failed
+  FAIL  3.13 tapping it leaves a result
+67 checks: 65 passed, 2 failed
 
 === MUTANT 9: 'Check again' is offered before the browser has been asked anything
   FAIL  3.8 and does not offer the blocked-state recheck
-50 checks: 49 passed, 1 failed
+67 checks: 66 passed, 1 failed
 
 === MUTANT 10: Help tells a browser user to tap the native-only 'Try again' again
   FAIL  3.10 Help names the control the browser actually has, by the same words — button says "Check again"
   FAIL  3.11 Help no longer tells a browser user to tap a native-only button — browser step still names Try again
-50 checks: 48 passed, 2 failed
+67 checks: 65 passed, 2 failed
 
 === MUTANT 11: the side menu really is cut off on the left -- Celine's finding 4, made true
   FAIL  4.1@320 the drawer sits flush to the left edge once settled — {"left":-38,"width":269,"vw":320,"bodyScrollW":320,"docW":320}
   FAIL  4.1@360 the drawer sits flush to the left edge once settled — {"left":-38,"width":302,"vw":360,"bodyScrollW":360,"docW":360}
   FAIL  4.1@390 the drawer sits flush to the left edge once settled — {"left":-38,"width":320,"vw":390,"bodyScrollW":390,"docW":390}
-50 checks: 47 passed, 3 failed
+67 checks: 64 passed, 3 failed
 
 === MUTANT 12: the menu button loses its accessible name -- Celine's finding 5, made true
   FAIL  4.4 the menu button has an accessible name — {"label":"","text":"","iconHidden":true}
-50 checks: 49 passed, 1 failed
+67 checks: 66 passed, 1 failed
 
 === MUTANT 13: the forward button jumps two steps at a time
   FAIL  1.6 the step Celine reported is reached — step index 2
   FAIL  1.13 the forward button advances exactly one step — 2 -> 4
-50 checks: 48 passed, 2 failed
+  FAIL  1.15 Next on "tap Add" actually opens the medication editor
+67 checks: 64 passed, 3 failed
 
 === MUTANT 14: the hook lies: no step is reported as waiting for a tap
   FAIL  1.2 the shipped guide has steps that wait for a real tap — []
-50 checks: 49 passed, 1 failed
+67 checks: 66 passed, 1 failed
 
 === MUTANT 15: the corner Add comes back beside the empty state -- two buttons, one job
   FAIL  1.12b and the step it lands on has something to highlight on an EMPTY Meds screen — this is the brand-new-user path: no medications, step 3 points at the Add control
+  FAIL  1.14b and the step it lands on can be followed — step says "tap Add"; Add must be on screen
   FAIL  2.8 exactly one control carries the guide’s Add target — 2
-50 checks: 48 passed, 2 failed
+67 checks: 64 passed, 3 failed
 
 === MUTANT 16: the empty screen describes reviewing, editing and removing a list that is not there
   FAIL  2.10 the screen does not describe managing a list that does not exist
-50 checks: 49 passed, 1 failed
+  FAIL  2.11 a fully archived list does not get the active-list description either
+67 checks: 65 passed, 2 failed
 
 === MUTANT 17: the guide's step-3 target disappears on a brand-new phone
   FAIL  1.12b and the step it lands on has something to highlight on an EMPTY Meds screen — this is the brand-new-user path: no medications, step 3 points at the Add control
+  FAIL  1.14b and the step it lands on can be followed — step says "tap Add"; Add must be on screen
   FAIL  2.8 exactly one control carries the guide’s Add target — 0
   FAIL  2.9 and it is the empty state’s own button
-50 checks: 47 passed, 3 failed
+67 checks: 63 passed, 4 failed
 
-=== 17 mutant(s) caught, 0 survived unexpectedly, 0 could not be measured, 0 anchor(s) stale
+=== MUTANT 18: the forward button only increments the step again -- the audit's BLOCK 1, restored
+  FAIL  1.14 Next on "tap Meds" actually goes to Meds — the instruction the step gave must be the thing the button does
+  FAIL  1.14b and the step it lands on can be followed — step says "tap Add"; Add must be on screen
+  FAIL  1.15 Next on "tap Add" actually opens the medication editor
+67 checks: 64 passed, 3 failed
+
+=== MUTANT 19: the guide congratulates you on a medication you never added -- BLOCK 1's sentence
+  FAIL  1.17c nor says one was saved, which is how the BANNER words it — the banner and the card word this claim differently and the banner is what renders here
+67 checks: 66 passed, 1 failed
+
+=== MUTANT 20: the congratulation branch can never fire, so the negative checks pass on nothing
+  FAIL  1.18 with a medication actually saved, the guide DOES say so — otherwise 1.17 passes on a branch that can never fire: GUIDE · 5 OF 10
+67 checks: 66 passed, 1 failed
+
+=== MUTANT 21: the escape's accessible name stops containing its visible label -- BLOCK 2 and BLOCK 3
+  FAIL  1.19 every banner control’s accessible name contains its visible label (WCAG 2.5.3) — [{"visible":"Skip guide","accessible":"Skip the rest of the guide"}]
+67 checks: 66 passed, 1 failed
+
+=== MUTANT 22: Help tells you to tap a guide control that does not exist -- BLOCK 4, restored
+  FAIL  4.0c EVERY control the guide’s Help names is one the guide really shows — named but not on the guide: ["Skip this step"] | real labels: ["Skip guide","Show me","More","Next","Back","Got it"]
+67 checks: 66 passed, 1 failed
+
+=== MUTANT 23: the 'still blocked' reply survives leaving the screen again
+  FAIL  3.14 and that result does not survive leaving the screen and coming back
+67 checks: 66 passed, 1 failed
+
+=== MUTANT 24: the active-list description returns over a fully archived list
+  FAIL  2.11 a fully archived list does not get the active-list description either
+67 checks: 66 passed, 1 failed
+
+=== MUTANT 25: an allowlisted name stops existing, so the Help check quietly excuses a ghost
+  FAIL  4.0d and nothing is excused that a person can no longer find on a real screen — excused but not rendered anywhere reachable: ["How-to guide"]
+67 checks: 66 passed, 1 failed
+
+=== 25 mutant(s) caught, 0 survived unexpectedly, 0 could not be measured, 0 anchor(s) stale
 === 0 over-block control(s) correctly stayed green, 0 over-block(s) fired, 0 known open hole(s)
