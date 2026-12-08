@@ -1406,7 +1406,28 @@ Gate the whole block behind `TEST_MODE` before store submission, and make the su
 `TEST_MODE = true` build they already use. Belongs with the `TEST_MODE = false` flip on the
 store-readiness list rather than in a dose-logic release.
 
-### M50 — Four wrong numbers in one release, and the next one is a mechanical check (S)
+### M50 — Four wrong numbers in one release, and the next one is a mechanical check — **CLOSED in app-v96, except one piece carved out as M53**
+
+**Closed 2026-12-08.** `test/v96-stale-figures.mjs` (22 checks, no browser) derives each figure from
+the thing it counts and fails in either direction; `falsify/mutants-v96-figures.sh` is 9 mutants,
+9 caught, 0 survivors, 0 stale anchors. `mark_published.sh` refuses to record a publish whose newest
+CHANGELOG entry is dated anything but the day it is publishing on — the moment the true date exists,
+which is why the check belongs there rather than in the suite.
+
+N1 and N2 (the SIX/five count and "all four call sites") were corrected in app-v95 and are now
+ratcheted. N3 recurred in the very release that fixed app-v94's instance of it — app-v95's entry
+said **Nov 14** and went live on **Dec 2** — and is corrected here, along with the gate's own
+*"12 checks, ~31s"* for a 29-check suite and the README's app-v94 and app-v95 **date cells**. M50
+exempts the README's descriptive prose as a historical record; a date column is not prose.
+
+**The ratchet failed on its first run and the failure was mine**, which is the part worth keeping:
+the pattern for the comment's own list did not allow parentheses, so it missed `status()` — the one
+of the six written with them — and reported *"says 6, names 5"* against a sentence that was correct.
+A false positive whose fix would have made a true sentence false. Found by running it.
+
+The original entry follows.
+
+### M50 (original) — Four wrong numbers in one release, and the next one is a mechanical check (S)
 
 **First, the two open ones, with their exact lines, so they cannot go the way F3/F4 went.** Both are
 the delta-3 audit's findings, both are prose with zero behavioural effect, and both are the **first
@@ -1456,6 +1477,46 @@ that would have caught all four instances.
 
 Out of scope for M50 and worth saying: this does **not** extend to the README's version-history
 prose, which is a historical record and is allowed to describe what was true at the time.
+
+### M53 — The gate's prose states each suite's check count, and nothing verifies it (S)
+
+Carved out of M50, which asked for a check on *"a count written in prose next to the thing it
+counts"*. `test/v96-stale-figures.mjs` closed the two counts that can be derived from the source.
+**One class is left and it is the one M50 found twice:** `release_check.sh`'s comment block states a
+check count and a duration for each suite it runs — *"35 checks, ~40s"*, *"43 checks, ~31s"* — and
+those are runtime facts, so no static check can see them drift. app-v94 got one wrong (33 when there
+were 35) and app-v96 corrected another (12 when there were 29).
+
+**The shape that would work, and the reason it is not in app-v96:** the gate already runs every
+suite and captures its output, and every suite prints `N checks: ...` as its last line. So the gate
+can compare the printed N against a committed manifest — the pattern `PUBLISHED.json` already uses
+here and which is proven. That means a `test/SUITE-COUNTS.json` the gate regenerates and requires to
+be committed and unchanged, plus a declared expectation per suite.
+
+It was left out of app-v96 deliberately. Getting the numbers requires a full gate run per suite, and
+declaring fourteen of them from a brief rather than from a measurement is **exactly the mistake this
+entry exists to stop** — the app-v89 row had a suite's result copied from a brief rather than
+measured, twice, and both figures were wrong. Do it from a real run, in its own commit.
+
+Until then the figures in `release_check.sh`'s comments are prose and should be read as such.
+
+### M54 — Two Enhancer proposals from app-v96, neither built (S each)
+
+From the Enhancer pass on the screens app-v96 touched. Both are proposals; Aaron decides.
+
+1. **There is no way to send yourself a test notification.** Someone who has just allowed
+   notifications has no way to find out whether they actually arrive until a dose is due — and on
+   the web build they only fire while the tab is open, which is the thing most likely to surprise
+   them. A single *"Send a test notification"* button under the Notifications section answers it in
+   one tap, and it is the one control that would have turned Celine's report from *"they show as
+   blocked"* into *"I pressed it and nothing came"*, which is a far better bug report.
+
+2. **Reminders are hard to find** — Celine's own smaller finding, and she is right: the Notifications
+   section sits fourth in Settings, below Units. Nothing surfaces on Home when notifications are
+   blocked, so a caregiver relying on reminders that cannot fire has no signal at all. A line on
+   Home when the state is *blocked* AND at least one medication has scheduled windows would close
+   it. Deliberately conditional on both: a notice shown to someone with no scheduled medications is
+   the "notice about nothing" this repo keeps writing.
 
 ### M51 — `verify-live.yml` is red on main and hides the deploy check behind it (M)
 
