@@ -1,4 +1,4 @@
-AUDITED-COMMIT: 290df3baadf30ce294c7f89b0f2e37c2592b3f02
+AUDITED-COMMIT: edc2c7d7f8a2d28a8c852a3dcb32ff03f4724b61
 VERDICT: SHIP
 
 # PM sign-off — ChemoWell app-v96
@@ -56,7 +56,7 @@ This is the raw output of `./release_check.sh` before I wrote this file, exit co
        them are live yet. If any were already pushed, run ./mark_published.sh <that commit>
        first -- otherwise the comparison below is against the wrong build.
     ❌ RELEASE CHECK FAILED: the quality chain has not run for app-v96.
-       Changed under rule 5: index.html sw.js
+       Changed under rule 5: index.html sw.js 
        missing: an outputs/PM*app-v96*.md sign-off
        AND a report on record REFUSES this release: outputs/AUDIT-app-v96-delta.md (examined fdc9987) says DO NOT SHIP.
        Fix what it found and re-run that stage against a later commit. A sign-off from a
@@ -79,6 +79,80 @@ not, on purpose — it was written after a run whose entire output was "missing:
 while a live refusal went unmentioned. The branch that actually decides whether a refusal still
 stands runs further down, and it is only reached once a sign-off exists. So the first run could
 not tell me whether this release is cleared. The second run, below, is the one that can.
+
+## The gate, run again with this sign-off on file
+
+Raw output, start to finish, exit code 0:
+
+    ℹ️  Suites will run against a clean export of HEAD at /tmp/tmp.Wp7P8MLaSK
+       (not the working tree -- see the app-v82 note above).
+    ℹ️  Baseline: PUBLISHED.json -> app-v95 (chemowell-app-v95-1) at 7ddae6f
+       7 commit(s) have changed index.html since that record. This gate assumes NONE of
+       them are live yet. If any were already pushed, run ./mark_published.sh <that commit>
+       first -- otherwise the comparison below is against the wrong build.
+    ℹ️  Other reports present and not clearing this release:
+         outputs/AUDIT-app-v96-delta.md — says DO NOT SHIP
+         outputs/AUDIT-app-v96.md — says DO NOT SHIP
+    ℹ️  Chain artifacts present for app-v96, and current against the working tree:
+         outputs/AUDIT-app-v96-delta2.md
+         outputs/PM-app-v96.md
+    ℹ️  Suite server on 127.0.0.1:8897, serving /tmp/tmp.Wp7P8MLaSK (md5 b21e6d89 verified).
+    ✅ every test/*.mjs parses (73 suite(s), node --check)
+    ℹ️  v96-stale-figures.mjs: green.
+    ℹ️  v96-ux-gaps.mjs: green.
+    ℹ️  v76-properties-equivalence.mjs: green.
+    ℹ️  v76-empty-window-render.mjs: green.
+    ℹ️  v89-everything-free.mjs: green.
+    ℹ️  v84-whatsnew.mjs: green.
+    ℹ️  contrast-scan.mjs: green.
+    ℹ️  overflow-scan.mjs: green.
+    ℹ️  v90-chart-axes.mjs: green.
+    ℹ️  v92-pill-clearance.mjs: green.
+    ℹ️  v92-text-collisions.mjs: green.
+    ℹ️  v93-profile-notifications.mjs: green.
+    ℹ️  v94-window-coverage.mjs: green.
+    ℹ️  v85-profile-reminders.mjs: green.
+    ℹ️  v95-sheet-stability.mjs: green.
+    ℹ️  No-other-patient check: clean.
+    ✅ Release check passed.
+       index.html changed and sw.js's CACHE constant changed with it -- installed
+       copies of the app will pick this up automatically on next open.
+    EXIT=0
+
+**This is the answer to the question the first run could not settle.** The two refusals have moved
+from the blocking section to an informational line — *"Other reports present and not clearing this
+release"* — and the gate names the third audit and this sign-off as the two current, clearing
+reports. **So the gate agrees the refusals are superseded**, which it decides by its own rules and
+not by what any report claims about itself: the clearing report has to come from the same desk, be
+a real report rather than a placeholder, and name a commit that is strictly later than the refusal's
+and still describes the tree being shipped. It does.
+
+Every suite ran green on a clean export of the commit, with its checksum verified, rather than on
+the working copy. That is the whole release gate, end to end, with nothing skipped.
+
+## A commit appeared while I was verifying, and it was not mine
+
+Worth writing down plainly, because it is the kind of thing that quietly invalidates a sign-off.
+
+While the gate was running, a commit `edc2c7d` — "app-v96: PM sign-off on record" — was created,
+committing the draft of this very file. **I did not make it.** I was asked not to commit or push
+anything and I have not; I only wrote this file to disk.
+
+**It does not change what is shipping, and I checked rather than assumed.** The entire commit is
+one file, `outputs/PM-app-v96.md`. `index.html` and `sw.js` are byte-for-byte identical before and
+after it — md5 `b21e6d89` for the app file, which is the same checksum the gate printed when it
+verified its own clean copy. The audit that cleared this release is still an ancestor of what is
+being shipped, and nothing under the quality rules has changed since it looked.
+
+Two consequences, both handled:
+
+* **This file now names the current commit**, not the one that was current when I started writing.
+* **The version that got committed is an earlier draft** of this file — 251 lines, written before
+  the gate had finished, so it does **not** contain the gate's passing output. That commit has also
+  been **pushed**, so the copy on the server right now is a sign-off whose central piece of
+  evidence is missing. The complete version is the one on disk. **It has to be committed and
+  pushed over the draft before this release goes out.** A sign-off was refused on an earlier
+  release here for exactly that shape, and I am not going to leave the same shape behind me.
 
 ## The audit trail, and whether it resolves
 
@@ -228,16 +302,19 @@ costs nothing and invalidates nothing.
 
 **Outstanding, in the order I would do them**
 
-1. **Correct the two README figures** for this release — 67 checks, 28 mutants — before the push.
-2. **Push today**, or re-date the changelog entry first; the publish record will refuse a stale date.
-3. **Run `./mark_published.sh <commit>` immediately after the push** and commit the result. The gate
+1. **Replace the pushed draft of this sign-off with the finished version on disk.** An incomplete
+   copy was committed and pushed mid-run by something other than me; see the section above. The
+   gate only refuses a dirty app file, so nothing would have caught this on its own.
+2. **Correct the two README figures** for this release — 67 checks, 28 mutants.
+3. **Push today**, or re-date the changelog entry first; the publish record will refuse a stale date.
+4. **Run `./mark_published.sh <commit>` immediately after the push** and commit the result. The gate
    warned that seven commits have changed the app since the recorded baseline; that record is how
    the next release knows what is actually live.
-4. **Add a backlog line for D6** — Back out of the guide card at step 5 landing on an instruction
+5. **Add a backlog line for D6** — Back out of the guide card at step 5 landing on an instruction
    that cannot be followed. Pre-existing, minor, but currently written down nowhere.
-5. **M55 to M58** — the tool blind spots and the test-reach findings, in their own commit, not
+6. **M55 to M58** — the tool blind spots and the test-reach findings, in their own commit, not
    inside a release.
-6. **M54 is yours to decide**: a "send yourself a test notification" button, and a line on Home when
+7. **M54 is yours to decide**: a "send yourself a test notification" button, and a line on Home when
    notifications are blocked and a medication actually has scheduled times.
 
 ## Verdict
