@@ -59,7 +59,7 @@ mutant_4() {
   python3 - <<'MUT'
 import io
 p='index.html'; s=io.open(p,encoding='utf-8').read()
-old = "    (!sortedMeds.length && !archivedList.length && !state.medEditor) ? h('section', { 'data-meds-empty': 'true',"
+old = "    medsEmpty ? h('section', { 'data-meds-empty': 'true',"
 new = "    false ? h('section', { 'data-meds-empty': 'true',"
 assert s.count(old)==1
 io.open(p,'w',encoding='utf-8').write(s.replace(old,new))
@@ -71,8 +71,8 @@ mutant_5() {
   python3 - <<'MUT'
 import io
 p='index.html'; s=io.open(p,encoding='utf-8').read()
-old = "    (!sortedMeds.length && !archivedList.length && !state.medEditor) ?"
-new = "    (!sortedMeds.length && !archivedList.length) ?"
+old = "  const medsEmpty = !sortedMeds.length && !archivedList.length && !state.medEditor;"
+new = "  const medsEmpty = !sortedMeds.length && !archivedList.length;"
 assert s.count(old)==1
 io.open(p,'w',encoding='utf-8').write(s.replace(old,new))
 MUT
@@ -83,8 +83,8 @@ mutant_6() {
   python3 - <<'MUT'
 import io
 p='index.html'; s=io.open(p,encoding='utf-8').read()
-old = "    (!sortedMeds.length && !archivedList.length && !state.medEditor) ?"
-new = "    (!sortedMeds.length && !state.medEditor) ?"
+old = "  const medsEmpty = !sortedMeds.length && !archivedList.length && !state.medEditor;"
+new = "  const medsEmpty = !sortedMeds.length && !state.medEditor;"
 assert s.count(old)==1
 io.open(p,'w',encoding='utf-8').write(s.replace(old,new))
 MUT
