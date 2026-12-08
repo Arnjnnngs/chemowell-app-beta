@@ -24,7 +24,7 @@ mutant_1() {
   python3 - <<'MUT'
 import io
 p='index.html'; s=io.open(p,encoding='utf-8').read()
-old = """          step.wait ? h('button', { onClick: advanceTour, 'data-tour-next': 'true', style: { flexShrink: '0', minHeight: '44px', padding: '0 18px', borderRadius: '11px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '13px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)', cursor: 'pointer' } }, 'Next') : null"""
+old = """          stepWaits ? h('button', { onClick: tourNext, 'data-tour-next': 'true', style: { flexShrink: '0', minHeight: '44px', padding: '0 18px', borderRadius: '11px', background: 'linear-gradient(135deg, #C25020 0%, #A83D0F 100%)', color: '#fff', fontSize: '13px', fontWeight: '800', boxShadow: '0 6px 18px rgba(168,61,15,0.32)', cursor: 'pointer' } }, 'Next') : null"""
 assert s.count(old)==1
 io.open(p,'w',encoding='utf-8').write(s.replace(old,"          null"))
 MUT
@@ -194,7 +194,7 @@ mutant_14() {
   python3 - <<'MUT'
 import io
 p='index.html'; s=io.open(p,encoding='utf-8').read()
-old = "    waitSteps: () => TOUR_STEPS.map((st, i) => (st && st.short) ? i : -1).filter(i => i >= 0),"
+old = "    waitSteps: () => TOUR_STEPS.map((st, i) => (st && !st.next) ? i : -1).filter(i => i >= 0),"
 new = "    waitSteps: () => [],"
 assert s.count(old)==1
 io.open(p,'w',encoding='utf-8').write(s.replace(old,new))
@@ -222,8 +222,8 @@ mutant_16() {
   python3 - <<'MUT'
 import io
 p='index.html'; s=io.open(p,encoding='utf-8').read()
-old = "        medsEmpty ? null : h('div', { 'data-meds-blurb': 'true',"
-new = "        h('div', { 'data-meds-blurb': 'true',"
+old = "        sortedMeds.length ? h('div', { 'data-meds-blurb': 'true',"
+new = "        !state.medEditor ? h('div', { 'data-meds-blurb': 'true',"
 assert s.count(old)==1
 io.open(p,'w',encoding='utf-8').write(s.replace(old,new))
 MUT

@@ -27,6 +27,22 @@ SUITE="${1:?usage: ./falsify.sh <suite-path> <mutants-file>}"
 MUTANTS="${2:?usage: ./falsify.sh <suite-path> <mutants-file>}"
 PORT="${FALSIFY_PORT:-8877}"
 
+# ---- WILL THE MUTANTS EVEN APPLY? Asked in a second, before forty minutes are spent. ----------
+# falsify.sh has always refused to score a stale anchor as a pass -- it prints DID NOT APPLY and
+# counts it as not caught. But it finds out when it REACHES that mutant, and the sweep then has to
+# be stopped, the anchor repaired, and the whole run started again. Four stale anchors across three
+# releases, every one the same shape: the anchor is text, the file was edited, and nobody re-reads
+# a corpus looking for anchors that quietly stopped matching. This is that re-read, mechanically.
+if [ -f falsify/check-anchors.py ]; then
+  if ! python3 falsify/check-anchors.py "$MUTANTS" index.html; then
+    echo ""
+    echo "❌ One or more mutants cannot be applied to index.html as it now stands."
+    echo "   Nothing has been run. Repair the anchors above and start again -- a sweep that"
+    echo "   begins here spends its whole length to tell you the same thing at the end."
+    exit 1
+  fi
+fi
+
 if [ -n "$(git status --porcelain -- index.html)" ]; then
   echo "❌ index.html has uncommitted changes."
   echo "   A sweep judges HEAD, so commit first -- otherwise the mutants are applied on top of"
