@@ -41,7 +41,18 @@ PORT="${FALSIFY_PORT:-8877}"
 # than no guard, because it teaches you to bypass it. The line below is the whole of the change
 # that matters: `|| true`-free, it simply does not gate. DID NOT APPLY at the end remains the
 # thing that decides, and it was never broken -- this only says it sooner.
-[ -f falsify/check-anchors.py ] && python3 falsify/check-anchors.py "$MUTANTS" index.html
+# AND IT CANNOT STOP THE SWEEP BY FAILING EITHER, which the `&&` form did not guarantee: the last
+# command of an `&&` list is NOT exempt from `set -e`, so a corpus the checker could not even read
+# (a non-UTF8 byte, say) produced a bare traceback and no sweep at all -- less helpful than the
+# blocking version this replaced, and a flat contradiction of "it only advises". An explicit `if !`
+# is a condition, which set -e does exempt. Deliberately not `|| true`: this repo bans that idiom
+# because it has made a CHECK unable to fail, and the distinction worth keeping is that this is an
+# advisory, not a check. The thing that decides is still DID NOT APPLY at the end.
+if [ -f falsify/check-anchors.py ]; then
+  if ! python3 falsify/check-anchors.py "$MUTANTS" index.html; then
+    echo "   (the pre-flight could not run on this corpus; continuing, since it only ever advises)"
+  fi
+fi
 echo ""
 
 if [ -n "$(git status --porcelain -- index.html)" ]; then

@@ -1518,6 +1518,53 @@ From the Enhancer pass on the screens app-v96 touched. Both are proposals; Aaron
    it. Deliberately conditional on both: a notice shown to someone with no scheduled medications is
    the "notice about nothing" this repo keeps writing.
 
+### M55 — `falsify/check-anchors.py`'s blind spots, from the app-v96 delta audits (S)
+
+The pre-flight advises before a sweep and cannot stop one (app-v96 fixed both of its blocking
+defects). What is left is reach: shapes it silently does not read. Every one is labelled in its
+own output as "no anchor this tool can read", so none of them is a silent pass — but each is a
+mutant the tool cannot help with.
+
+* **Anchors in a list literal.** `for old, new in [(...), (...)]:` is invisible to it. **Mutant 27
+  of `mutants-v96-ux.sh` is exactly that shape**, so this round's newest mutant is the one the
+  pre-flight cannot read. Worth fixing first for that reason alone.
+* **Anchors built by concatenation**, and anchors of three characters or fewer.
+* **Target hijack.** The target is taken from `p\s*=`, which has no word boundary, so a line like
+  `tmp='/tmp/x.json'` above the real `p='index.html'` is read as the target and the mutant goes
+  unchecked. One `\b` fixes it.
+* **The all-clear prints over zero coverage.** `mutants-contrast-overlays.sh` reports "0 anchor(s)
+  read across 11 mutant(s)" and then "every anchor read is still present" — true, and it reads as
+  reassurance about eleven mutants it did not look at. The summary should say so.
+
+None of this is in the app or on the data path; it is a development tool. Fix it in its own
+commit rather than inside a release.
+
+### M56 — Check 4.0c's reach is keyed on an id prefix, not on the category (S)
+
+From the second delta audit, measured both ways. 4.0c harvests the guide's Help entries by the
+`tour-` id prefix. A new entry `tour-newthing` naming a control that does not exist IS caught
+(4.0c goes red). The same entry named `guide-newthing`, still `cat: "tour"`, scores 67/67 green.
+
+Harvest on `cat: "tour"` instead of the id, and the hole closes. Also noted in the same pass, and
+a bigger idea: **4.0c pools the guide's control labels across all its states**, so nothing holds a
+Help step to the surface it names. That is what allowed D5 (the entry told the reader to tap More
+and then Next, when the expanded card has no Next). A per-state check is the real version.
+
+### M57 — 4.0d's 'Settings' exemption fails closed, but not through 4.0d (S)
+
+Four of 4.0d's five exemptions redden 4.0d directly when their source is renamed. The fifth,
+'Settings' on the drawer, cannot: the suite clicks that same button to reach Settings, so renaming
+it makes the SUITE THROW (36 checks, exit 1) before 4.0d is reached. The release is still
+protected — it fails closed, loudly — but the check that is supposed to catch it is not the one
+that does, and a reader of the failure would not know why.
+
+### M58 — `tour-stuck`'s example text names a hint that is on the card, not the banner (S)
+
+Step 1 of the `tour-stuck` Help entry says the banner's line reads *"for example, Tap Add to
+continue"*. That string is the expanded card's hint, not any line the banner renders. Introduced
+at `fdc9987` in the app-v96 fix round and found by the second delta audit. Cosmetic, one phrase,
+but it is the same class as the defect that round existed to fix, so it should not sit long.
+
 ### M51 — `verify-live.yml` is red on main and hides the deploy check behind it (M)
 
 **RE-MEASURED 2026-12-08, and this entry was itself stale — which is the defect M50 exists for,

@@ -71,9 +71,18 @@ for i in range(1, len(blocks), 2):
         if name not in searched:
             continue
         a = a.replace('\\"', '"').replace("\\'", "'")
-        if '\\u' in a or '\\n' in a or '\\t' in a:
-            try: a = a.encode().decode('unicode_escape')
-            except Exception: pass
+        # RAW FIRST, DECODE ONLY ON A MISS. The decode used to be unconditional whenever the text
+        # contained a backslash escape, and index.html stores literal curly quotes in several
+        # places -- so an anchor containing one was decoded into something that is not in the file
+        # and reported stale. Advisory, so no run was ever lost to it, but a false alarm in the
+        # tool that cries wolf is how the tool stops being read.
+        if a and a not in src:
+            for candidate in (a.encode('utf-8', 'surrogateescape').decode('unicode_escape', 'ignore'),):
+                try:
+                    if candidate and candidate in src:
+                        a = candidate; break
+                except Exception:
+                    pass
         if a and a != target and len(a) > 3:
             real.append(a)
     if not real:
