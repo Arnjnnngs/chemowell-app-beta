@@ -250,8 +250,11 @@ console.log('\n1. The welcome guide: a visible way forward on every step that wa
     if (await sm.count()) { await sm.click(); await page.waitForTimeout(300); } }
   const n1 = page.locator('[data-tour-next]').first();
   if (await n1.count()) { await n1.click(); await page.waitForTimeout(500); }
-  ok('1.14 Next on "tap Meds" actually goes to Meds', await page.evaluate(() => window.__v96Test.view ? window.__v96Test.view() === 'meds' : null) !== false,
-    'the instruction the step gave must be the thing the button does');
+  // `!== false` FAILED OPEN: delete the hook and the expression is null, which is not false, so
+  // the check passed with nothing measured. It requires the hook AND the answer now.
+  const viewNow = await page.evaluate(() => (window.__v96Test && window.__v96Test.view) ? window.__v96Test.view() : null);
+  ok('1.14 Next on "tap Meds" actually goes to Meds', viewNow === 'meds',
+    'view is ' + JSON.stringify(viewNow) + ' - the instruction the step gave must be what the button does');
   ok('1.14b and the step it lands on can be followed', (await page.locator('[data-tour="meds-add"]').count()) === 1,
     'step says "tap Add"; Add must be on screen');
   const n2 = page.locator('[data-tour-next]').first();
@@ -471,24 +474,54 @@ console.log('\n3. Blocked notifications have a way out, and Help names it correc
   { const sm = page.locator('#tour-card button:has-text("Show me")').first();
     if (await sm.count()) { await sm.click(); await page.waitForTimeout(300); } }
   await collect();                                                   // step 2, the banner
+  const bannerText = await page.evaluate(() => (document.getElementById('tour-banner') || {}).innerText || '');
   await page.locator('#tour-banner button:has-text("More")').first().click();
   await page.waitForTimeout(300);
+  const cardText = await page.evaluate(() => (document.getElementById('tour-card') || {}).innerText || '');
   await collect();                                                   // step 2, expanded card
 
   // Names the guide's Help entries may use that are NOT guide controls, each with a reason.
-  const NOT_A_GUIDE_CONTROL = new Set([
-    'Settings',                  // a drawer destination, not a control on the guide
-    'Replay the walkthrough',    // a Settings control, not a guide one
-    'How-to guide',              // the Settings SECTION that holds it
-    'GUIDE'                      // the banner's own label text
-  ]);
+  // Named here are the things the guide's Help may mention that are not BUTTONS on the guide.
+  // Every one of them still has to be text a person can actually see somewhere -- checked below.
+  // Things the guide's Help may mention that are not BUTTONS on the guide -- each named with the
+  // ONE SURFACE it has to appear on.
+  //
+  // A pooled blob of every screen's text was not good enough and a mutant proved it: renaming the
+  // banner's own "GUIDE" label left this green, because Settings carries a heading reading
+  // "HOW-TO GUIDE" and the pooled text therefore still contained "guide". That is the substring
+  // trap this repo has now been caught by three times -- confirmRemove inside confirmRemovePara
+  // in v95, and twice here. Word boundaries would not have saved it: "guide" is a whole word
+  // inside "how-to guide". Naming the surface is also the more honest claim.
+  // Each exemption: the surface it must appear on, and -- where the FAQ's word is too generic to
+  // search for on its own -- the exact text that proves it.
+  //
+  // THE SUBSTRING TRAP BIT THIS CHECK THREE TIMES, each time one layer narrower. First the whole
+  // app's source contained "How-to guide" because the FAQ naming it is in the source. Then the
+  // pooled screen text contained "guide" because Settings has a heading reading "HOW-TO GUIDE".
+  // Then the BANNER's own text contained "guide" because one of its buttons is "Skip guide" --
+  // so renaming the banner's label still left this green. Matching a word inside other words
+  // proves nothing; the banner's label renders as "GUIDE ·" and that is what is checked.
+  const NOT_A_GUIDE_CONTROL = {
+    'Settings':                { where: 'drawer' },              // a destination in the menu
+    'Replay the walkthrough':  { where: 'settings' },            // a Settings control
+    'How-to guide':            { where: 'settings' },            // the Settings section holding it
+    'GUIDE':                   { where: 'banner', text: 'GUIDE \u00b7' },  // the banner's own label
+    'Got it':                  { where: 'card' }                 // the expanded card's way back
+  };
   const src = await page.evaluate(() => document.documentElement.outerHTML);
-  const tourEntries = [...src.matchAll(/\{ id: "(tour-[a-z-]+)"[\s\S]*?\n/g)].map(m => m[0]);
-  ok('4.0 the guide\u2019s Help entries were found', tourEntries.length >= 1, tourEntries.length + ' entries');
+  const tourEntries = [...src.matchAll(/\{ id: "(tour-[a-z0-9-]+)"[\s\S]*?\n/g)];
+  const tourIds = tourEntries.map(m => m[1]);
+  // NAMED, not counted. These are the guide's Help entries as they stand; if one is renamed or
+  // removed, that is a deliberate act and this check should be updated in the same commit rather
+  // than quietly passing on whatever is left.
+  const EXPECTED_TOUR_IDS = ['tour-blocking', 'tour-replay', 'tour-stuck'];
+  const missingIds = EXPECTED_TOUR_IDS.filter(id => !tourIds.includes(id));
+  ok('4.0 every guide Help entry this check knows about is still there',
+    missingIds.length === 0, 'missing: ' + JSON.stringify(missingIds) + ' | found: ' + JSON.stringify(tourIds));
   const named = new Set();
-  for (const e of tourEntries) for (const m of e.matchAll(/\*\*([^*]+)\*\*/g)) named.add(m[1].trim());
+  for (const e of tourEntries) for (const m of e[0].matchAll(/\*\*([^*]+)\*\*/g)) named.add(m[1].trim());
   ok('4.0b and they name controls to check', named.size >= 1, JSON.stringify([...named]));
-  const ghosts = [...named].filter(n => !labels.has(n) && !NOT_A_GUIDE_CONTROL.has(n));
+  const ghosts = [...named].filter(n => !labels.has(n) && !(n in NOT_A_GUIDE_CONTROL));
   ok('4.0c EVERY control the guide\u2019s Help names is one the guide really shows',
     ghosts.length === 0,
     'named but not on the guide: ' + JSON.stringify(ghosts) + ' | real labels: ' + JSON.stringify([...labels]));
@@ -513,11 +546,17 @@ console.log('\n3. Blocked notifications have a way out, and Help names it correc
   // CASE-INSENSITIVE, because secLabel renders a section heading in capitals: the Settings screen
   // says "HOW-TO GUIDE" where the Help entry writes "How-to guide". Comparing exactly made this
   // check fail on a healthy build, which is the other way for a check to be useless.
-  const reachable = (drawerText + '\n' + settingsText).toLowerCase();
-  const deadExemptions = [...NOT_A_GUIDE_CONTROL].filter(n => n !== 'GUIDE' && !reachable.includes(n.toLowerCase()));
+  const surfaces = { banner: bannerText, card: cardText, drawer: drawerText, settings: settingsText };
+  // 'GUIDE' USED TO BE EXCLUDED BY HAND HERE, and it was the one exemption naming text the guide
+  // itself renders -- so renaming the banner's label made the Help entry's first step false with
+  // this check still green. A dead exemption, inside the half written to catch dead exemptions.
+  // The banner's text joins the reachable set instead, so every exemption is checked the same way.
+  const deadExemptions = Object.entries(NOT_A_GUIDE_CONTROL)
+    .filter(([n, spec]) => !(surfaces[spec.where] || '').toLowerCase().includes((spec.text || n).toLowerCase()))
+    .map(([n, spec]) => n + ' (expected "' + (spec.text || n) + '" on the ' + spec.where + ')');
   ok('4.0d and nothing is excused that a person can no longer find on a real screen',
     deadExemptions.length === 0,
-    'excused but not rendered anywhere reachable: ' + JSON.stringify(deadExemptions));
+    'excused but not rendered where it should be: ' + JSON.stringify(deadExemptions));
   await ctx.close();
 }
 

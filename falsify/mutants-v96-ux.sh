@@ -303,7 +303,7 @@ mutant_22() {
   python3 - <<'MUT'
 import io
 p='index.html'; s=io.open(p,encoding='utf-8').read()
-old = "\"If you'd rather not do it now, tap **Next**. The guide moves on and does that step for you where it can.\""
+old = "\"If you'd rather not do it now, tap **Next** on that banner. The guide moves on, and does the step for you where it can.\""
 assert s.count(old)==1
 io.open(p,'w',encoding='utf-8').write(s.replace(old,"\"If you'd rather move on, tap **Skip this step**.\""))
 MUT
@@ -341,5 +341,58 @@ p='index.html'; s=io.open(p,encoding='utf-8').read()
 old = "secLabel('How-to guide')"
 assert s.count(old)==1
 io.open(p,'w',encoding='utf-8').write(s.replace(old,"secLabel('Walkthrough')"))
+MUT
+}
+
+# ---- The delta audit's findings. Each was a hole the suite could not see, found by constructing
+# ---- it on a full clone rather than by reading the checks.
+
+MUTANT_DESC_26="a guide Help entry is renamed out of the check's sight -- the delta audit's D2"
+# The id pattern was `tour-[a-z-]+` and the floor was "at least one entry exists". One character
+# on the id made the entry this release exists for invisible, the floor was still met by its two
+# siblings, and the deleted control could be named again with the suite green.
+mutant_26() {
+  python3 - <<'MUT'
+import io
+p='index.html'; s=io.open(p,encoding='utf-8').read()
+old = 'id: "tour-stuck"'
+assert s.count(old)==1
+io.open(p,'w',encoding='utf-8').write(s.replace(old,'id: "tour-stuck2"'))
+MUT
+}
+
+MUTANT_DESC_27="the banner's own GUIDE label is renamed, making the Help entry's first step false"
+# 4.0d excused 'GUIDE' by hand, and it was the one exemption naming text the guide itself renders.
+# A dead exemption inside the half written to catch dead exemptions.
+#
+# TWO SPELLINGS, NOT ONE. The banner writes the middot as a literal character and the expanded
+# card writes it as a \u escape, so one anchor only ever hits one of them. The first version of
+# this mutant asserted count==2 on the banner's spelling, threw, and the sweep scored it as
+# SURVIVED -- and a mutant that does not apply looks exactly like a check that did not bite. It
+# sent me rewriting a check that was already correct.
+mutant_27() {
+  python3 - <<'MUT'
+import io
+p='index.html'; s=io.open(p,encoding='utf-8').read()
+pairs = [("'GUIDE \u00b7 '", "'WALKTHROUGH \u00b7 '"),
+         ("'GUIDE \\u00b7 STEP '", "'WALKTHROUGH \\u00b7 STEP '")]
+for old, new in pairs:
+    assert s.count(old) == 1, (old, s.count(old))
+    s = s.replace(old, new)
+io.open(p,'w',encoding='utf-8').write(s)
+MUT
+}
+
+MUTANT_DESC_28="the view hook disappears, and check 1.14 must not pass on its absence"
+# 1.14 read `... !== false`, so a missing hook evaluated to null, which is not false, and the
+# check passed having measured nothing. A check that cannot fail looks exactly like one that
+# passed -- this repo's most expensive recurring lesson.
+mutant_28() {
+  python3 - <<'MUT'
+import io
+p='index.html'; s=io.open(p,encoding='utf-8').read()
+old = "    view: () => state.view,"
+assert s.count(old)==1
+io.open(p,'w',encoding='utf-8').write(s.replace(old,""))
 MUT
 }

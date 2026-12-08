@@ -33,15 +33,16 @@ PORT="${FALSIFY_PORT:-8877}"
 # be stopped, the anchor repaired, and the whole run started again. Four stale anchors across three
 # releases, every one the same shape: the anchor is text, the file was edited, and nobody re-reads
 # a corpus looking for anchors that quietly stopped matching. This is that re-read, mechanically.
-if [ -f falsify/check-anchors.py ]; then
-  if ! python3 falsify/check-anchors.py "$MUTANTS" index.html; then
-    echo ""
-    echo "❌ One or more mutants cannot be applied to index.html as it now stands."
-    echo "   Nothing has been run. Repair the anchors above and start again -- a sweep that"
-    echo "   begins here spends its whole length to tell you the same thing at the end."
-    exit 1
-  fi
-fi
+# IT ADVISES, IT DOES NOT BLOCK, and the first version did block -- for about an hour, during
+# which it refused two perfectly healthy corpora: the sweeps for overflow-scan,
+# v92-text-collisions and v95-sheet-stability, all gate suites. It had assumed every anchor must
+# appear exactly once (real mutants assert ==2, ==3, >=1 and >=3 by design) and that every mutant
+# edits index.html (one edits test/overflow-scan.mjs). A guard that refuses good work is worse
+# than no guard, because it teaches you to bypass it. The line below is the whole of the change
+# that matters: `|| true`-free, it simply does not gate. DID NOT APPLY at the end remains the
+# thing that decides, and it was never broken -- this only says it sooner.
+[ -f falsify/check-anchors.py ] && python3 falsify/check-anchors.py "$MUTANTS" index.html
+echo ""
 
 if [ -n "$(git status --porcelain -- index.html)" ]; then
   echo "❌ index.html has uncommitted changes."
