@@ -86,9 +86,13 @@ MUTANT_DESC_20="the native permission retry is ungated, so the second notificati
 p = "async function retryNotifPermission() {\n  if (DEMO_MODE) return;"
 r = "async function retryNotifPermission() {\n  if (false) return;"
 
-MUTANT_DESC_21="the guided tour button is back in Settings, inviting a stranger to add a medication"
-p = "(DEMO_MODE ? null : h('button', { onClick: () => { navigateTo('home'); startTour(); }"
-r = "(false ? null : h('button', { onClick: () => { navigateTo('home'); startTour(); }"
+# 21 used to break a DEMO_MODE gate on the Settings tour button. That gate is gone by design: the
+# button now replays the DEMO tour, which is safe, so the old anchor matched nothing and the sweep
+# correctly reported DID NOT APPLY. Re-aimed at the class that is still live -- somebody edits the
+# tour and loses a step, so the guide silently skips part of the app. 4f.11 pins the count.
+MUTANT_DESC_21="a demo tour step is lost, so the guide skips part of the app"
+p = "  { target: 'nav-symptoms', title: 'Symptoms',\n    text: 'Symptoms like nausea, pain or fever are logged here, so there is a clear record to show the care team rather than trying to remember.',\n    next: 'Next', navTarget: 'symptoms' },\n"
+r = ""
 
 MUTANT_DESC_22="Settings claims the visitor's data is kept on their device"
 p = "'Preview only \\u2014 nothing here is stored. Everything resets when you reload.'"
@@ -114,9 +118,12 @@ MUTANT_DESC_27="the demo gets the app's real setup walkthrough, which tells a st
 p = "const TOUR_STEPS = DEMO_MODE ? ["
 r = "const TOUR_STEPS = false ? ["
 
+# Re-anchored. The first version of 28 broke an injected demo patch and SURVIVED -- rightly, because
+# the app's own load-time line below is what actually opens the tour, so the patch was dead code and
+# is now deleted. This breaks the line that does the work.
 MUTANT_DESC_28="the tour no longer starts for a visitor"
-p = "tourStep: (DEMO_MODE && !prefs.tourDone && state.tourStep == null) ? 0 : state.tourStep,"
-r = "tourStep: state.tourStep,"
+p = "if (!getPrefsDB().tourDone && (getPrefsDB().patientName || '').trim()) { const savedStep"
+r = "if (false) { const savedStep"
 
 MUTANT_DESC_29="a demo tour step loses its way forward, stranding the visitor mid-guide"
 p = "    next: 'Next', navTarget: 'reports' },\n  { target: 'nav-symptoms', title: 'Symptoms',"

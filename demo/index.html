@@ -14498,7 +14498,7 @@ unsubPrefs = subscribePrefs((prefs) => {
   // v33: a profile just created via "Add profile" carries the name typed there — prefill the
   // setup form with it (once; never clobber something the user has since typed on the form).
   if (!CONFIG.patientName && prefs.pendingName && !setupNameDraft) setupNameDraft = prefs.pendingName;
-  setState({ missedClearedAt: prefs.missedClearedAt || 0, dismissedMisses: prefs.dismissedMisses || [], patientName: CONFIG.patientName, prefsLoaded: true, tourStep: (DEMO_MODE && !prefs.tourDone && state.tourStep == null) ? 0 : state.tourStep, supportPromptAt: prefs.supportPromptAt || 0, supportOptOut: !!prefs.supportOptOut, browserNoticeSeen: !!prefs.browserNoticeSeen });
+  setState({ missedClearedAt: prefs.missedClearedAt || 0, dismissedMisses: prefs.dismissedMisses || [], patientName: CONFIG.patientName, prefsLoaded: true, supportPromptAt: prefs.supportPromptAt || 0, supportOptOut: !!prefs.supportOptOut, browserNoticeSeen: !!prefs.browserNoticeSeen });
 });
 unsub = subscribeEntries((entries) => {
   const wasEmpty = state.entries.length === 0 && !state.loaded;

@@ -354,14 +354,16 @@ patch('demo tour replaces the setup walkthrough', 'const TOUR_STEPS = [', "const
 //     device" and "are all kept", in the same screenshot as a banner saying it all resets. The
 //     banner is true; the page was not.
 // ---------------------------------------------------------------------------
-// The app only auto-starts the tour at the end of the WELCOME SETUP, which the demo skips (it is
-// seeded already-onboarded), and `tourStep` is not restored from prefs at load. So neither
-// tourDone: false nor a seeded tourStep is enough on its own -- the demo has to start it.
-// This fires once: endTour() writes tourDone: true, so a visitor who finishes or skips is not
-// re-entered, and a visitor mid-tour keeps their place because state.tourStep is no longer null.
-patch('demo tour starts on open',
-  "setState({ missedClearedAt: prefs.missedClearedAt || 0, dismissedMisses: prefs.dismissedMisses || [], patientName: CONFIG.patientName, prefsLoaded: true,",
-  "setState({ missedClearedAt: prefs.missedClearedAt || 0, dismissedMisses: prefs.dismissedMisses || [], patientName: CONFIG.patientName, prefsLoaded: true, tourStep: (DEMO_MODE && !prefs.tourDone && state.tourStep == null) ? 0 : state.tourStep,");
+// THE TOUR NEEDS NO PATCH TO START, and a patch that said it did sat here until a mutant proved it
+// dead. The app already has a module-level line that opens the tour whenever prefs carry a patient
+// name and tourDone is false -- originally for the end of the welcome setup, but it runs on every
+// load, and the demo seeds exactly that pair. The patch that used to live here injected a second,
+// redundant start into the prefs subscription; mutant 28 removed it, the tour still started, and
+// the mutant correctly SURVIVED. Dead code that looks load-bearing is worse than no code, so it is
+// gone. What is left is the real dependency, asserted rather than assumed: if the app ever stops
+// restoring the tour at load, this build fails instead of quietly shipping a demo with no guide.
+// It fires once -- endTour() writes tourDone: true -- and a visitor mid-tour keeps their place.
+// The guard itself lives with the other build-time assertions, where `out` exists.
 
 patch('settings storage subtitle',
   "'Profiles, plans, home screen, units, and app data \\u2014 all stored on this device.'",
@@ -485,6 +487,10 @@ if (!/const SYNC_API_BASE = '';/.test(out)) {
   }
 }
 assertAbsent('rel="manifest"', 'the demo must not be installable');
+if (!out.includes("if (!getPrefsDB().tourDone && (getPrefsDB().patientName || '').trim()) { const savedStep = getPrefsDB().tourStep;")) {
+  throw new Error('the app no longer opens the tour at load from prefs, so the demo tour would '
+    + 'never start -- re-add a demo start patch in the prefs subscription before shipping this');
+}
 if (!out.includes('const localStorage = {')) throw new Error('the storage shim is missing from the output');
 if (!out.includes("'data-demo-banner'")) throw new Error('the preview banner is missing from the output');
 // THE CHECK THAT STOPS THE WHAT'S-NEW MODAL COMING BACK. The seeded "already seen" version and the
