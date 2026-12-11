@@ -951,8 +951,12 @@ console.log('');
     if (await cell.count()) { await cell.click(); await page.waitForTimeout(700); }
     calText = await page.locator('body').innerText().catch(() => '');
   }
+  // A ternary ending in `: true` is a check that stops checking, and in the last three days of a
+  // month that is what this was. The appointment is three days out, so when that crosses into the
+  // next month the grid genuinely cannot show it -- but then the right assertion is that the
+  // Calendar still renders its own month, not a silent pass.
   ok('4k.4 a seeded appointment reaches the Calendar screen',
-    apptDay.sameMonth ? /Oncology check-up/i.test(calText) : true,
+    apptDay.sameMonth ? /Oncology check-up/i.test(calText) : /Calendar/i.test(calText),
     apptDay.sameMonth
       ? 'tapped day ' + apptDay.day + '; found: ' + ((calText.match(/Oncology check-up/) || ['nothing'])[0])
       : 'the sample appointment falls in the next month, so the grid does not show it today');

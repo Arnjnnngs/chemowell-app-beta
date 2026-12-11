@@ -62,7 +62,7 @@ three weeks old looks broken to someone picking up a phone.
 
 A sample patient with five medications (two scheduled, three as-needed, one with a daily ceiling),
 ten days of doses with a couple of deliberate gaps, temperature / weight / blood-pressure readings,
-two symptoms, a treatment date, two upcoming appointments and two notes.
+four logged symptoms across three types, a treatment date, two upcoming appointments and two notes.
 
 * **Every medication id is `demo-`prefixed.** The app still carries id-keyed branches written for
   one specific person's care plan (`med.id === 'dexamethasone'`, `.id === 'tylenol'`); a `demo-` id
@@ -104,33 +104,38 @@ Every patch in the generator asserts **exactly one** anchor match, so when the a
 **fails loudly** rather than quietly producing a half-patched demo. That is the point of generating
 it instead of copying it: the thing shown to strangers cannot drift from the app being tested.
 
-## A decision that was made in passing, and should not have been
+## The guided tour: removed, then written properly, because Aaron asked for it
 
-**The app's guided tour is removed from the demo build** — and the version of this section I wrote
-one commit ago was wrong twice, which is why it is rewritten rather than edited.
+**The demo has its own six-step tour, and it starts on its own.** Aaron asked for it by name on
+2026-12-11: *"Guided tour needs to be on if it's not too much work"*.
 
-It said the tour was "switched off". It was not: `tourDone: true` suppresses only the **auto** start.
-The tour was still two taps away — Settings → *Replay the walkthrough* — and its first card reads
-*"Welcome — let's set up together… this quick guide walks you through adding your first
-medication"*, with steps 3 and 4 opening the medication editor. **The demo's own guide was walking a
-stranger into typing a drug name and a dose, two inches under a banner asking them not to enter real
-information.** The button is now removed in the demo build, and check 4f.1 pins it.
+What it replaced matters, because the first instinct was wrong twice. The app's own tour is a
+**setup walkthrough**: its first card reads *"Welcome — let's set up together… this quick guide
+walks you through adding your first medication"*, and steps 3 and 4 open the medication editor. So
+the demo's guide was walking a stranger into typing a drug name and a dose, two inches under a
+banner asking them not to enter real information. The first fix set `tourDone: true`, which
+suppresses only the AUTO start — the tour was still two taps away under Settings. The second removed
+the Settings button as well, and left a visitor landing on a populated Home with no orientation at
+all. Neither was recorded, proposed or chosen; a PM pass found it by reading the generator.
 
-It also said the tour could be re-enabled "in one line (`tourDone: false`)". **Do not do that.** It
-would auto-start that same card on every visitor's first screen, which is worse than the problem it
-was offered as a fix for. If visitors should be walked through the app, step 1 needs rewriting for
-DEMO_MODE first.
+The answer was not a flag either way. It was six steps written for a stranger holding somebody
+else's phone: a look around, logging a dose, the Meds tab, Reports, Symptoms, and a close that
+points at the waitlist. Nothing in it asks for a detail or opens an editor.
 
-So: a visitor lands on a populated Home with no orientation at all.
+Two details worth keeping:
 
-The requirement was that the welcome guide must not ask for real details. This build satisfied it by
-removing the guide outright, which is defensible — a tour highlighting controls over somebody else's
-seeded data can confuse more than it helps — but **it was never recorded, proposed or chosen.** The
-PM found it by reading the generator. It is the single most load-bearing fact about a stranger's
-first ten seconds holding the phone, and it was inherited rather than decided.
+* **The tour needs no patch to start.** The app already opens it at load whenever prefs carry a
+  patient name and `tourDone` is false, which the sample seeds. A patch that injected a second
+  start sat here until mutant 28 proved it dead and it was deleted; the real dependency is asserted
+  at build time instead, so the build fails rather than quietly shipping a preview with no guide.
+* **Step 5's examples are generated from the picker's own list.** It used to read "nausea, pain or
+  fever" and send the visitor to a control offering neither pain nor fever. Check `4f.17` holds the
+  rendered words to the rendered control so they cannot drift apart again.
 
-That is still a decision Aaron should make rather than inherit — but the fix, if he wants one, is a
-rewritten first step, not a flag.
+Checks `4f.10`–`4f.17` cover it: that it starts by itself, that it is the six-step demo tour rather
+than the app's ten-step setup walkthrough, that every step has a way forward, that it runs to the
+end and closes, that the preview banner stays visible behind it, and that no step names something
+the app does not offer.
 
 ## Taking it down after the gala
 
