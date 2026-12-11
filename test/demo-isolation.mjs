@@ -477,9 +477,17 @@ console.log('');
     (await page.locator('button:has-text("Replay the walkthrough")').count()) === 0,
     'its first card tells a stranger to add their first medication, under a banner asking them not to');
   ok('4f.2 and the tour is not running', (await page.locator('[data-tour-next]').count()) === 0);
-  ok('4f.3 Settings does not claim the visitor\'s data is stored on this device',
-    !/all stored on this device/i.test(settingsText),
-    'contradicts the banner, in the same screenshot');
+  // WRITTEN AGAINST THE PROMISE, NOT A PHRASE. The first version of this grepped for the exact
+  // string "all stored on this device" while the About block two inches below said "All data STAYS
+  // on this device" -- so the check's name covered the screen and its body covered one sentence,
+  // and it passed on a screen still making the claim. That is the same mistake the commit before it
+  // diagnosed out loud. This matches the whole class and requires any survivor to be attributed to
+  // the real app rather than to this preview.
+  const deviceClaims = (settingsText.match(/[^.!?]*\b(?:stays|stored|lives|kept|saved)\b[^.!?]{0,60}?\bon (?:this|your|the|one) (?:device|phone)[^.!?]*[.!?]/gi) || []);
+  const unqualified = deviceClaims.filter(c => !/in the real app|the real app/i.test(c));
+  ok('4f.3 Settings makes no unqualified claim that the visitor\'s data is kept on the device',
+    unqualified.length === 0,
+    unqualified.length ? JSON.stringify(unqualified[0]) : deviceClaims.length + ' claim(s), all attributed to the real app');
   // The phrase may REMAIN, but only qualified: "In the real app your medications, doses and history
   // are all kept" is true and promises the preview nothing. An unqualified "Your medications ...
   // are all kept" is the contradiction. Check for the promise, not for the words.
@@ -494,6 +502,36 @@ console.log('');
     /resets when you reload|In the real app/i.test(settingsText),
     JSON.stringify(settingsText.slice(0, 160)));
   await ctx.close();
+}
+
+// 4f-help. THE HELP SCREEN, which three reviews walked past while fixing the banner and Settings.
+//     Four taps from a banner saying it all resets, the demo was giving step-by-step instructions
+//     to ADD THE PREVIEW TO AN iPHONE HOME SCREEN -- leaving a guest with a permanent icon pointing
+//     at a page the teardown deletes -- and saying their log "stays on this device".
+{
+  const demoSrc = DEMO_AT_START;
+  // These assert the DEMO BRANCH exists rather than that a string is absent: the originals
+  // legitimately survive as the non-demo side of each ternary, so an absence check would be
+  // asserting something false. The first version of 4f.7 did exactly that and failed on a correct
+  // file. What must be true is that the demo takes a different path.
+  ok('4f.6 the Help topic tells a visitor NOT to install the preview',
+    /it is here to be looked at, not installed/i.test(demoSrc),
+    'a guest must not be left with a permanent icon for a page the teardown deletes');
+  ok('4f.6b and the browser notice card says the same, without them going looking',
+    /DEMO_MODE \? \['This is a preview'/.test(demoSrc),
+    'homeScreenPoint fires for every web visitor, which is every gala visitor');
+  ok('4f.7 the Help note no longer promises unconditionally that their log stays on the device',
+    !/note: "Nothing you log is sent anywhere in either version\. It stays on this device\."/.test(demoSrc));
+  // Pins the MECHANISM, and says so. A visitor opening the preview in the morning used to see rows
+  // stamped later today, with Home reading "just now" for them. Parsing locale clock times out of
+  // the rendered Journal would be a more direct check and a far more fragile one; this asserts the
+  // clamp that makes the condition impossible, and mutant 26 removes the clamp and turns it red.
+  ok('4f.9 the sample cannot contain a future-dated row',
+    /const ts = \(typeof e\.ts === 'number' && e\.ts > now - 60000\) \? now - 90000 : e\.ts;/.test(demoSrc),
+    'without the clamp, a morning visitor sees entries stamped later today');
+
+  ok('4f.8 and Help still says what the preview DOES do, rather than going silent',
+    /it is a temporary page|This preview keeps nothing/i.test(demoSrc));
 }
 
 // 4g. NOT INSTALLABLE, ON THE DEVICE THAT MATTERS (auditor C1). Removing the manifest only

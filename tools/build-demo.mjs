@@ -140,7 +140,21 @@ const sessionStorage = {
   // Ten days of plausible history, so History, Reports and every chart have something real to draw.
   const entries = [];
   let n = 0;
-  const add = (e) => entries.push({ id: 'demo-e' + (++n), ...e });
+  // NOTHING IN THE SAMPLE MAY BE DATED IN THE FUTURE (auditor C6). Today's rows sit at fixed clock
+  // hours (07:45, 08:10, 09:00, 09:10, 11:05, 14:30), so a visitor opening the preview in the
+  // morning saw entries stamped later today and Home read "just now" for them. Harmless at an
+  // evening event -- and exactly what Aaron would hit checking it on his phone over breakfast,
+  // which is the one thing four reviews have asked him to do.
+  // NOTHING IN THE SAMPLE MAY BE DATED IN THE FUTURE (auditor C6), and the day must not look empty
+  // either. Today's rows sit at fixed clock hours (07:45 … 14:30), so a visitor opening the preview
+  // in the morning saw entries stamped LATER today, with Home reading "just now" for them. Simply
+  // dropping those rows was the first fix and it was worse: before 07:45 the day had nothing in it
+  // at all, and the suite's own write-path check went blind because there was no count to move.
+  // Clamping instead keeps the day populated at any hour and can never show the future.
+  const add = (e) => {
+    const ts = (typeof e.ts === 'number' && e.ts > now - 60000) ? now - 90000 : e.ts;
+    entries.push({ id: 'demo-e' + (++n), ...e, ts });
+  };
   for (let d = -10; d <= 0; d++) {
     // the two scheduled medications, taken most days -- with a couple of genuine gaps, because a
     // sample with a perfect record shows none of what the app is actually for
@@ -360,10 +374,43 @@ patch('settings treatment subtitle',
 // deleted that bundle, so the shim is dead code and its ten-line comment explains a guard for a
 // script that is no longer in the file. D9 corrected one such comment in this release and walked
 // past its neighbour eleven lines down; this is that neighbour.
+patch('stale synapse comment removed',
+  "This shim must load BEFORE the filesystem script below. It's a no-op:",
+  "(This comment is left only as history: both the shim and the filesystem script it guarded are removed from the demo build.) It was a no-op:");
 patch('dead synapse shim removed',
   '<script>window.synapse = { exposeSynapse: function(){} };</script>',
   '<!-- the synapse shim is gone too: it existed only so the filesystem bundle above could parse, '
   + 'and that bundle is not in this build. See tools/build-demo.mjs 6c. -->');
+
+// ---------------------------------------------------------------------------
+// 6g. THE HELP SCREEN, which three passes walked past (auditor B2, PM Q2). The banner was fixed and
+//     Settings was fixed and NOBODY OPENED HELP. Four taps from a banner saying it all resets, the
+//     demo was giving a visitor step-by-step instructions to ADD THE PREVIEW TO THEIR iPHONE HOME
+//     SCREEN -- leaving a guest with a permanent icon pointing at a page the teardown deletes --
+//     and telling them their log "stays on this device". Both replaced.
+// ---------------------------------------------------------------------------
+patch('help: do not install the preview', "\"**Add it to your Home Screen.** On iPhone, tap Share, then **Add to Home Screen**. On Android, open the browser menu, then **Add to Home screen**. This matters most on iPhone: Safari deletes a website's saved data after **7 days without a visit**, and your log is stored nowhere else. A Home Screen app is not treated as a website, so it is not cleared.\"", "\"**This is a preview.** It is here to be looked at, not installed. Don\\u2019t add it to your Home Screen \\u2014 it is a temporary page and it will be taken down after the event. The real app is the one to install, and the waitlist link at the top of every screen is how to hear when it is ready.\"");
+patch('help: the preview keeps nothing',
+  'note: "Nothing you log is sent anywhere in either version. It stays on this device."',
+  'note: (DEMO_MODE ? "This preview keeps nothing at all \\u2014 everything resets when you reload. In the real app, nothing you log is sent anywhere either; it stays on your own phone." : "Nothing you log is sent anywhere in either version. It stays on this device.")');
+
+// 6h. The two About & legal paragraphs, same class (PM Q3). The check guarding this searched for
+//     one phrasing -- "all stored on this device" -- while the screen said "All data STAYS on this
+//     device". Fixed here; the check that failed to catch it is now written against the PROMISE.
+patch('about: data location',
+  "'ChemoWell ' + APP_VERSION + ' (beta). All data stays on this device \\u2014 no cloud, no accounts, no tracking, and the app never sends your information anywhere.",
+  "'ChemoWell ' + APP_VERSION + (DEMO_MODE ? ' \\u2014 a preview. Nothing you enter here is kept: it all resets when you reload. In the real app, all data stays on your own phone \\u2014 no cloud, no accounts, no tracking, and the app never sends your information anywhere.' : ' (beta). All data stays on this device \\u2014 no cloud, no accounts, no tracking, and the app never sends your information anywhere.')  + '");
+patch('about: no organization storage',
+  "ChemoWell stores no information for any organization; everything lives on this one device.'",
+  "ChemoWell stores no information for any organization.' + (DEMO_MODE ? ' This preview stores nothing at all.' : ' Everything lives on this one device.')");
+
+// 6i. AND THE NOTICE CARD, which is worse than the Help topic because nobody has to go looking for
+//     it: `homeScreenPoint` tells a web visitor -- which every gala visitor is -- to add the page
+//     to their Home Screen, with iOS-specific steps. Same harm as 6g, on the way in rather than
+//     four taps down. Three reviews fixed the banner and Settings and nobody rendered this.
+patch('browser notice: do not install the preview',
+  "const homeScreenPoint = installed",
+  "const homeScreenPoint = DEMO_MODE ? ['This is a preview', 'Don\\u2019t add it to your Home Screen \\u2014 it is a temporary page and will be taken down after the event. Tap Join the waitlist at the top of the screen to hear when the real app is ready.'] : installed");
 
 patch('manifest link removed',
   '<link rel="manifest" href="manifest.webmanifest">',

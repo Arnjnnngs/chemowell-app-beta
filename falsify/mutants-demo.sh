@@ -85,3 +85,27 @@ r = "Sample data. Please don\\u2019t enter real information \\u2014 nothing here
 MUTANT_DESC_20="the native permission retry is ungated, so the second notification door reopens"
 p = "async function retryNotifPermission() {\n  if (DEMO_MODE) return;"
 r = "async function retryNotifPermission() {\n  if (false) return;"
+
+MUTANT_DESC_21="the guided tour button is back in Settings, inviting a stranger to add a medication"
+p = "(DEMO_MODE ? null : h('button', { onClick: () => { navigateTo('home'); startTour(); }"
+r = "(false ? null : h('button', { onClick: () => { navigateTo('home'); startTour(); }"
+
+MUTANT_DESC_22="Settings claims the visitor's data is kept on their device"
+p = "'Preview only \\u2014 nothing here is stored. Everything resets when you reload.'"
+r = "'Profiles, plans, home screen, units, and app data are all stored on this device.'"
+
+MUTANT_DESC_23="the iOS standalone meta is back, so the preview installs as an app"
+p = "<!-- apple-mobile-web-app-capable omitted in the demo build"
+r = "<meta name=\"apple-mobile-web-app-capable\" content=\"yes\"><!-- apple-mobile-web-app-capable omitted in the demo build"
+
+MUTANT_DESC_24="Help tells the visitor to add the preview to their Home Screen again"
+p = "It is here to be looked at, not installed."
+r = "On iPhone, tap Share, then Add to Home Screen."
+
+MUTANT_DESC_25="the browser notice card tells every web visitor to install the preview"
+p = "const homeScreenPoint = DEMO_MODE ? ['This is a preview'"
+r = "const homeScreenPoint = false ? ['This is a preview'"
+
+MUTANT_DESC_26="a sample row is dated in the future again"
+p = "const ts = (typeof e.ts === 'number' && e.ts > now - 60000) ? now - 90000 : e.ts;"
+r = "const ts = e.ts;"

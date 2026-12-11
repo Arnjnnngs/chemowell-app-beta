@@ -81,9 +81,9 @@ Two things about it are deliberate and easy to undo by accident:
 ## Running it
 
     node tools/build-demo.mjs                      # regenerate demo/index.html
-    node test/demo-isolation.mjs                   # 50 checks
+    node test/demo-isolation.mjs                   # 64 checks
     node test/v75-no-other-patient.mjs             # 37 checks; the demo is in its SHIPPED list
-    for B in 1-5 6-10 11-15 16-20; do BATCH=$B python3 falsify/sweep-demo.py; done   # 20 mutants, all CAUGHT
+    for B in 1-6 7-12 13-18 19-24 25-26; do BATCH=$B python3 falsify/sweep-demo.py; done   # 26 mutants, all CAUGHT
 
 The sweep is batched because running eighteen Chromium launches in one process OOM-killed the
 worker mid-run — and a `SIGKILL` does not unwind a `finally`, so it left `demo/index.html`
