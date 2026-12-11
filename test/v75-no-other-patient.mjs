@@ -36,7 +36,11 @@ const t = (name, cond, detail) => {
 
 // The files a user actually receives. Notes, plans and audit reports may discuss the other app --
 // that is how the two projects learn from each other -- but nothing here ships.
-const SHIPPED = ['index.html', 'sw.js', 'manifest.webmanifest', 'reset.html'];
+// demo/index.html IS A SHIPPED FILE, and the most exposed one in the repo: it is the only ChemoWell
+// page a member of the public is handed in person, at a gala, by Aaron. It was outside this guard
+// entirely until the Zero Day Auditor pointed it out -- `release_check.sh` runs this suite precisely
+// so a release cannot skip Rule 0, and the newest public file was not in the list.
+const SHIPPED = ['index.html', 'sw.js', 'manifest.webmanifest', 'reset.html', 'demo/index.html'];
 const files = SHIPPED.filter(f => fs.existsSync(path.join(ROOT, f)))
   .map(f => ({ name: f, raw: fs.readFileSync(path.join(ROOT, f), 'utf8') }));
 

@@ -79,9 +79,13 @@ const sessionStorage = {
 };
 
 // ---- the sample this preview opens with --------------------------------------------------------
-// Generic, obviously-fake, and deliberately carrying NO legacy medication id: the thirteen ids in
-// RESERVED_LEGACY_MED_IDS pull in behaviour written for one specific person's care plan, and this
-// page is shown to strangers. Every id here is demo-prefixed, so no id-keyed rule can attach.
+// Generic, obviously-fake, and demo-prefixed on every id. The app still carries id-keyed branches
+// written for one specific person's care plan (med.id === 'dexamethasone', .id === 'tylenol'); a
+// demo- id matches neither, and this page is shown to strangers.
+// CORRECTION: this comment used to cite RESERVED_LEGACY_MED_IDS as "the thirteen reserved ids".
+// That fence was REMOVED in app-v78 and has ZERO occurrences in app-v96 -- checked, not assumed.
+// A note describing a guard that no longer exists is how this project has twice sent real work at
+// a solved problem; demo-prefixing is still right, but it is belt with no braces behind it.
 (function seedDemo() {
   const DAY = 86400000;
   const now = Date.now();
@@ -118,7 +122,7 @@ const sessionStorage = {
     // Deliberately NOT a paused medication. One was here, and it put "Still pausing Loperamide?"
     // at the top of Home -- the first thing a visitor sees was a prompt about an edge case rather
     // than the app doing its job. Caught by looking at a screenshot, not by any check.
-    { id: 'demo-bowel2', name: 'Loperamide', sub: 'Diarrhoea', quickLog: true, gapH: 8,
+    { id: 'demo-bowel2', name: 'Loperamide', sub: 'Diarrhea', quickLog: true, gapH: 8,
       doses: [{ label: '2 mg', mg: 2 }] }
   ];
   put(P + 'med-v1', { version: 2, archivedMeds: {}, meds: meds });
@@ -211,7 +215,7 @@ patch('preview banner + date controls hidden', HEADER_ANCHOR,
     DEMO_MODE ? h('div', { 'data-demo-banner': 'true', style: { maxWidth: '720px', margin: '10px auto 0', background: '#FFF3E2', border: '1px solid #E8C9A0', borderRadius: '12px', padding: '9px 12px', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 8px' } },
       h('span', { style: { fontSize: '12.5px', fontWeight: '800', color: '#8C5900', letterSpacing: '0.04em' } }, 'PREVIEW'),
       h('span', { style: { fontSize: '12.5px', color: '#6A4433', fontWeight: '600', minWidth: '0', flex: '1' } },
-        'Sample data. Please don\\u2019t enter real information \\u2014 nothing here is saved.'),
+        'Sample data. Please don\\u2019t enter real information \\u2014 nothing you enter is kept.'),
       h('a', { href: DEMO_WAITLIST_URL, target: '_blank', rel: 'noopener noreferrer', style: { fontSize: '12.5px', fontWeight: '800', color: '#A83D0F', textDecoration: 'underline', flexShrink: '0' } }, 'Join the waitlist')
     ) : null,`);
 
@@ -248,6 +252,44 @@ patch('notification icon paths (Notification)', "new Notification(title, { body,
 patch('notification icon paths (showNotification)', "reg.showNotification(title, { body, icon: 'icon-192.png'",
   "reg.showNotification(title, { body, icon: '../icon-192.png'");
 
+// ---------------------------------------------------------------------------
+// 6c. NO EXTERNAL SCRIPTS. The app loads four Capacitor bundles from cdn.jsdelivr.net. The comment
+//     beside them in index.html says that if they are "blocked or offline, window.Capacitor stays
+//     undefined and every call site already guards for that" -- true, and it is only half the
+//     failure. Measured both halves:
+//
+//       CDN unreachable (request FAILS fast)  -> demo renders fine, no errors.
+//       CDN HANGS (never responds)            -> BLANK PAGE. The tags are synchronous and
+//                                                render-blocking, so parsing never resumes.
+//
+//     A hang is not the exotic case at a venue: a captive portal or blackholed DNS does exactly
+//     that. A guest would be handed a blank white screen. And the demo is a WEB preview that can
+//     never be the native app, so these four bundles buy it nothing at all. Removing them deletes
+//     the whole failure mode and every external request the page makes.
+// ---------------------------------------------------------------------------
+for (const [name, tag] of [
+  ['capacitor core', '<script src="https://cdn.jsdelivr.net/npm/@capacitor/core@8.4.2/dist/capacitor.js"></script>'],
+  ['local-notifications', '<script src="https://cdn.jsdelivr.net/npm/@capacitor/local-notifications@8.2.1/dist/plugin.js"></script>'],
+  ['filesystem', '<script src="https://cdn.jsdelivr.net/npm/@capacitor/filesystem@8.1.2/dist/plugin.js"></script>'],
+  ['share', '<script src="https://cdn.jsdelivr.net/npm/@capacitor/share@8.0.1/dist/plugin.js"></script>']
+]) {
+  patch('CDN script removed: ' + name, tag,
+    '<!-- ' + name + ' bundle omitted in the demo build: render-blocking, useless to a web preview, '
+    + 'and a hanging CDN turns the page blank. See tools/build-demo.mjs. -->');
+}
+
+// ---------------------------------------------------------------------------
+// 6d. NO NOTIFICATION PERMISSION, AND NO NOTIFICATIONS (auditor F4). Permission is granted per
+//     ORIGIN and PERSISTS on the visitor's device after the tab closes -- the one thing the banner
+//     promises cannot happen. The auditor proved the prompt reachable from the demo's own Settings
+//     and could NOT prove a reminder would fire; an unproven firing is a reason to close the door,
+//     not to leave it open. Both the request and the send return early.
+// ---------------------------------------------------------------------------
+patch('no notification permission prompt', 'async function requestNotifPermission() {',
+  'async function requestNotifPermission() {\n  if (DEMO_MODE) return false; // see tools/build-demo.mjs 6d');
+patch('no notifications sent', 'function sendNotif(rawTitle, body, tag) {',
+  'function sendNotif(rawTitle, body, tag) {\n  if (DEMO_MODE) return; // see tools/build-demo.mjs 6d');
+
 patch('manifest link removed',
   '<link rel="manifest" href="manifest.webmanifest">',
   '<!-- manifest deliberately omitted in the demo build: a preview must not be installable -->');
@@ -267,6 +309,12 @@ const assertAbsent = (needle, why) => {
   if (out.includes(needle)) throw new Error(`generated demo still contains ${needle} -- ${why}`);
 };
 assertAbsent("navigator.serviceWorker.register", 'the demo must register no service worker');
+assertAbsent('cdn.jsdelivr.net', 'the demo must make no external requests: a hanging CDN blanks the page');
+// Any NEW external script the app gains must be considered too, not just the four known ones.
+{
+  const ext = [...out.matchAll(/<script[^>]+src="(https?:)?\/\/[^"]+"/g)].map(m => m[0]);
+  if (ext.length) throw new Error('demo still loads external script(s): ' + ext.join(' | '));
+}
 // THE READ SIDE, which the first version of the suite missed entirely. A shim that merely does not
 // WRITE through is not enough: one that falls back to the real storage on a key it has not seeded
 // would surface the beta's data -- on a shared origin, somebody else's data -- to a visitor. The

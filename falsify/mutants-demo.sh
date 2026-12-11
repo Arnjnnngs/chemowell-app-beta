@@ -20,7 +20,7 @@ p = "DEMO_MODE ? h('div', { 'data-demo-banner': 'true'"
 r = "false ? h('div', { 'data-demo-banner': 'true'"
 
 MUTANT_DESC_5="the banner stops asking visitors not to enter real information"
-p = "'Sample data. Please don\\u2019t enter real information \\u2014 nothing here is saved.'"
+p = "'Sample data. Please don\\u2019t enter real information \\u2014 nothing you enter is kept.'"
 r = "'Have a look around.'"
 
 MUTANT_DESC_6="the waitlist link points somewhere else"
@@ -56,5 +56,21 @@ p = "unit: 'lbs',"
 r = "unit: 'lb',"
 
 MUTANT_DESC_14="a paused medication is back at the top of Home"
-p = "{ id: 'demo-bowel2', name: 'Loperamide', sub: 'Diarrhoea', quickLog: true, gapH: 8,"
-r = "{ id: 'demo-bowel2', name: 'Loperamide', sub: 'Diarrhoea', quickLog: true, gapH: 8, paused: true,"
+p = "{ id: 'demo-bowel2', name: 'Loperamide', sub: 'Diarrhea', quickLog: true, gapH: 8,"
+r = "{ id: 'demo-bowel2', name: 'Loperamide', sub: 'Diarrhea', quickLog: true, gapH: 8, paused: true,"
+
+MUTANT_DESC_15="a render-blocking CDN script is back, so a hanging CDN blanks the page at the gala"
+p = "<!-- capacitor core bundle omitted in the demo build:"
+r = "<script src=\"https://cdn.jsdelivr.net/npm/@capacitor/core@8.4.2/dist/capacitor.js\"></script><!-- capacitor core bundle omitted in the demo build:"
+
+MUTANT_DESC_16="the notification permission prompt is back, and permission persists per origin"
+p = "  if (DEMO_MODE) return false; // see tools/build-demo.mjs 6d"
+r = "  if (false) return false; // see tools/build-demo.mjs 6d"
+
+MUTANT_DESC_17="the demo can fire notifications again"
+p = "  if (DEMO_MODE) return; // see tools/build-demo.mjs 6d"
+r = "  if (false) return; // see tools/build-demo.mjs 6d"
+
+MUTANT_DESC_18="the version patch is dropped, so the demo is indistinguishable from the beta"
+p = "const APP_VERSION = 'app-v96-demo';"
+r = "const APP_VERSION = 'app-v96';"

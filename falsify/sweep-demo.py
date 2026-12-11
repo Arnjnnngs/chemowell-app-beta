@@ -30,9 +30,41 @@ for b in blocks:
     unesc = lambda x: x.replace('\\n', '\n').replace('\\"', '"').replace('\\\\', '\\')
     mutants.append((num.strip(), desc, unesc(ps[0]), unesc(rs[0])))
 
+# A KILLED SWEEP MUST NOT STRAND A MUTATED BUILD. This happened: the worker was OOM-killed during
+# mutant 8 and left demo/index.html carrying that mutant, with the backup beside it. The `finally`
+# below never ran, because a SIGKILL does not unwind. Committing at that moment would have shipped a
+# deliberately-broken preview to a gala.
+#
+# Two guards, because the first one alone still depends on this process living long enough to act:
+#   1. refuse to start if a backup is already there -- that file existing means a previous run died;
+#   2. restore by REGENERATING from the generator, not by copying a file back, so the recovery path
+#      does not itself depend on a stray artifact being trustworthy. The generator is deterministic
+#      (verified: two builds, identical md5), so regenerating is exact.
+backup = pathlib.Path(str(TARGET) + '.falsify-backup')
+if backup.exists():
+    print(f'  !! {backup} exists, so a previous sweep was killed and demo/index.html may still')
+    print(f'     carry a mutant. Run `node tools/build-demo.mjs` to regenerate it, delete that')
+    print(f'     backup, and start again. Refusing to sweep over an unknown build.')
+    sys.exit(2)
+
+def regenerate():
+    r = subprocess.run(['node', 'tools/build-demo.mjs'], cwd=REPO, capture_output=True, text=True)
+    if r.returncode != 0:
+        print('  !! REGENERATION FAILED -- demo/index.html may be left mutated:\n' + r.stderr)
+    return r.returncode == 0
+
 orig = TARGET.read_text(encoding='utf-8')
-backup = str(TARGET) + '.falsify-backup'
-shutil.copy2(TARGET, backup)
+backup.write_text(orig, encoding='utf-8')
+
+# OOM is what killed the last run: each mutant launches Chromium, and fifteen in one process was
+# too much for the worker. BATCH lets the sweep be run in slices -- `BATCH=1-5 python3 ...` -- so a
+# long corpus can be swept without a single process holding everything.
+BATCH = os.environ.get('BATCH', '').strip()
+if BATCH:
+    lo, _, hi = BATCH.partition('-')
+    lo, hi = int(lo), int(hi or lo)
+    mutants = [m for m in mutants if lo <= int(m[0]) <= hi]
+    print(f'  (BATCH={BATCH}: sweeping {len(mutants)} mutant(s))')
 
 caught, survived, noapply = [], [], []
 env = dict(os.environ)
@@ -57,9 +89,15 @@ try:
             print(f'  SURVIVED {num}: {desc}   <-- THE SUITE DOES NOT CATCH THIS')
             survived.append((num, desc))
 finally:
-    shutil.copy2(backup, TARGET)
-    os.remove(backup)
-    print('\n  demo/index.html restored')
+    # Regenerate rather than copy back (see the note above), then confirm the file really is the
+    # clean build before saying so -- "restored" printed over a mutated file is how this bites.
+    regenerate()
+    restored_clean = TARGET.read_text(encoding='utf-8') == orig
+    if backup.exists():
+        backup.unlink()
+    print('\n  demo/index.html regenerated' + ('' if restored_clean else '  !! AND IT DOES NOT MATCH THE PRE-SWEEP BUILD'))
+    if not restored_clean:
+        print('     Inspect it before committing. Do not trust this tree.')
 
 print('')
 print(f'mutants: {len(mutants)}   caught: {len(caught)}   survived: {len(survived)}   did not apply: {len(noapply)}')

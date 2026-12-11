@@ -126,21 +126,45 @@ console.log('');
 
   // 2. Logging a dose IN the demo — the most storage-heavy thing a visitor can do — still writes
   //    nothing. A read-only check would pass on a demo that only writes once someone interacts.
+  // THE DOSE HAS TO ACTUALLY GET LOGGED (auditor F1). The first version of this clicked "8 mg",
+  // then took the FIRST visible button matching /Log|Confirm|Yes|Save/ and `break`-ed. Tapping
+  // "8 mg" raises a gap sheet whose button reads "Log 8 mg now" -- so the loop matched that, broke,
+  // and never reached the "Confirm" on the modal behind it. 2.1 then compared two snapshots either
+  // side of a NO-OP, and 2.2 only asserted the banner still existed, which is true of a dead page.
+  // The suite's only check on the WRITE path under interaction could not fail.
+  //
+  // Now: keep clicking confirm-ish buttons until none is left, and prove the write happened by
+  // reading the demo's OWN entry count before and after. If that count does not move, the check
+  // fails -- so it can no longer pass on an app that did nothing.
+  const todayCount = () => page.evaluate(() => {
+    const m = (document.body.innerText.match(/TODAY[\s\S]{0,40}?(\d+)/i) || [])[1];
+    return m === undefined ? null : Number(m);
+  });
   const beforeWrite = await snapshot(page);
+  const countBefore = await todayCount();
   const logBtn = page.locator('button:has-text("8 mg")').first();
+  let clicks = 0;
   if (await logBtn.count()) {
     await logBtn.click();
     await page.waitForTimeout(900);
-    for (const label of ['Log', 'Confirm', 'Yes', 'Save']) {
-      const c = page.locator(`button:has-text("${label}")`).first();
-      if (await c.count() && await c.isVisible().catch(() => false)) { await c.click(); await page.waitForTimeout(600); break; }
+    for (let round = 0; round < 6; round++) {
+      let clicked = false;
+      for (const label of ['Confirm', 'Log 8 mg now', 'Log', 'Yes', 'Save']) {
+        const c = page.locator(`button:has-text("${label}")`).first();
+        if (await c.count() && await c.isVisible().catch(() => false)) {
+          await c.click(); await page.waitForTimeout(700); clicked = true; clicks++; break;
+        }
+      }
+      if (!clicked) break;
     }
   }
   const afterWrite = await snapshot(page);
+  const countAfter = await todayCount();
   ok('2.1 a visitor logging a dose in the demo writes nothing to real storage',
     JSON.stringify(afterWrite) === JSON.stringify(beforeWrite));
-  ok('2.2 the demo did handle the interaction (it is a live app, not a screenshot)',
-    await page.locator('[data-demo-banner]').count() === 1);
+  ok('2.2 and the dose REALLY WAS logged, so 2.1 is about a write that happened',
+    countBefore !== null && countAfter !== null && countAfter > countBefore,
+    'today count ' + countBefore + ' -> ' + countAfter + ' after ' + clicks + ' click(s)');
   await ctx.close();
 }
 
@@ -192,7 +216,11 @@ console.log('');
   const text = await banner().innerText();
   ok('4.2 it says the data is a sample', /sample/i.test(text), JSON.stringify(text));
   ok('4.3 it asks them not to enter real information', /real information/i.test(text), JSON.stringify(text));
-  ok('4.4 it says nothing is saved', /not? saved|nothing here is saved/i.test(text), JSON.stringify(text));
+  // Wording tracks the banner, which was changed to "nothing you enter is kept" after the auditor
+  // pointed out that Download CSV really does write a file to the device -- so "nothing is saved"
+  // was not literally true, and the Voice's first question is whether the copy is true.
+  ok('4.4 it promises that what a visitor enters is not kept',
+    /nothing you enter is kept|nothing (here )?is saved/i.test(text), JSON.stringify(text));
   ok('4.5 the waitlist link points where Aaron said',
     (await banner().locator('a').getAttribute('href')) === 'https://card.apexdigitalprecision.com/#chemowell-waitlist');
   ok('4.6 the waitlist link opens away from the demo rather than navigating it away',
@@ -216,9 +244,20 @@ console.log('');
       ok('4.9 the banner survives navigation to ' + tab, await banner().count() === 1);
     }
   }
-  ok('4.10 the version identifies this as the demo build',
-    (await page.evaluate(() => (window.__v96Test || window.__appTest) ? '' : '')) === '' &&
-    (await page.evaluate(() => document.documentElement.innerHTML)).includes('-demo'));
+  // THIS CHECK USED TO BE UNABLE TO FAIL (auditor F3). Half of it was `'' === ''`, and the other
+  // half searched the page SOURCE for '-demo' -- which the seed's own key prefix
+  // 'chemowell-app-p-demo1-' already contains, so stripping the version patch entirely still
+  // passed. It now reads the version off the SCREEN, where a visitor would see it.
+  await page.locator('[data-tour="menu-btn"]').first().click();
+  await page.waitForTimeout(400);
+  const settingsBtn = page.locator('button:has-text("Settings")').first();
+  if (await settingsBtn.count()) { await settingsBtn.click(); await page.waitForTimeout(700); }
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.waitForTimeout(300);
+  const shownVersion = await page.evaluate(() => document.body.innerText);
+  ok('4.10 the version ON SCREEN identifies this as the demo build',
+    /app-v\d+-demo/.test(shownVersion),
+    'About line read: ' + JSON.stringify((shownVersion.match(/ChemoWell [^\n(]*/) || ['(not found)'])[0]));
   await ctx.close();
 }
 
@@ -255,6 +294,88 @@ console.log('');
 
   ok('4b.5 the first thing a visitor sees is not a prompt about a paused medication',
     !/still pausing/i.test(body), 'a paused-medication nag at the top of Home is a poor first screen');
+  await ctx.close();
+}
+
+// 4c. VENUE WIFI. The app loads four Capacitor bundles from a CDN with synchronous, render-blocking
+//     <script src>. If that CDN merely FAILS the page is fine; if it HANGS -- a captive portal, a
+//     blackholed DNS, ordinary hotel wifi -- parsing never resumes and the visitor gets a BLANK
+//     WHITE PAGE. Measured, then removed from the demo build, which is a web preview that can never
+//     be the native app and so needs none of them. This asserts the demo makes no external request
+//     at all, and then proves it by loading the page with every off-origin request left to hang.
+{
+  const demoSrc = fs.readFileSync(DEMO, 'utf8');
+  ok('4c.1 the demo loads no external scripts', !/<script[^>]+src="(https?:)?\/\//.test(demoSrc));
+  ok('4c.2 specifically, no CDN bundles remain', !demoSrc.includes('cdn.jsdelivr.net'));
+
+  const ctx = await b.newContext({ viewport: { width: 390, height: 860 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, timezoneId: 'UTC' });
+  // Off-origin requests are left PENDING rather than aborted — a hang, not a failure. This is the
+  // case that blanked the page, and an abort-based route would not reproduce it.
+  await ctx.route('**/*', (route) => {
+    if (route.request().url().startsWith(ORIGIN)) return route.continue();
+    return; // never settled
+  });
+  const page = await ctx.newPage();
+  let navOk = true;
+  await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => { navOk = false; });
+  await page.waitForTimeout(2500);
+  ok('4c.3 the demo renders with every off-origin request hanging', navOk && await page.locator('[data-demo-banner]').count() === 1,
+    navOk ? 'rendered but no banner' : 'navigation never completed — this is the blank-page failure');
+  ok('4c.4 and the sample is actually on screen, not an empty shell',
+    (await page.evaluate(() => document.body.innerText).catch(() => '')).includes('Sample Patient (Demo)'));
+  await ctx.close();
+}
+
+// 4d. NOTIFICATIONS (auditor F4). Permission is granted per ORIGIN and PERSISTS after the tab
+//     closes -- the one thing the banner promises cannot happen. The gates were added and then
+//     mutants 16 and 17 walked straight through, because nothing asserted them: a fix with no
+//     check is a fix that lasts until the next edit.
+{
+  const demoSrc = fs.readFileSync(DEMO, 'utf8');
+  ok('4d.1 the permission request is gated off in the demo build',
+    demoSrc.includes('async function requestNotifPermission() {\n  if (DEMO_MODE) return false;'));
+  ok('4d.2 sending a notification is gated off in the demo build',
+    demoSrc.includes('function sendNotif(rawTitle, body, tag) {\n  if (DEMO_MODE) return;'));
+
+  // ...and behaviourally, because a source check only proves the text is there. This drives the
+  // real control a visitor would tap and asserts the browser was never asked.
+  const ctx = await b.newContext({ viewport: { width: 390, height: 860 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, timezoneId: 'UTC' });
+  await ctx.route('**/*', (route) => {
+    const u = route.request().url();
+    if (u.startsWith(ORIGIN)) return route.continue();
+    return route.abort();
+  });
+  await ctx.addInitScript(`(() => {
+    window.__askedForPermission = false;
+    window.__notificationsConstructed = 0;
+    try {
+      Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'default' });
+      Notification.requestPermission = function () { window.__askedForPermission = true; return Promise.resolve('granted'); };
+    } catch (e) {}
+    const RealNotification = window.Notification;
+    try {
+      window.Notification = function (...a) { window.__notificationsConstructed++; return new RealNotification(...a); };
+      window.Notification.requestPermission = function () { window.__askedForPermission = true; return Promise.resolve('granted'); };
+      Object.defineProperty(window.Notification, 'permission', { configurable: true, get: () => 'default' });
+    } catch (e) {}
+  })()`);
+  const page = await ctx.newPage();
+  await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
+  await page.waitForTimeout(1400);
+  await page.locator('[data-tour="menu-btn"]').first().click();
+  await page.waitForTimeout(400);
+  const settings = page.locator('button:has-text("Settings")').first();
+  if (await settings.count()) { await settings.click(); await page.waitForTimeout(800); }
+  const turnOn = page.locator('button:has-text("Turn on notifications")').first();
+  let tapped = false;
+  if (await turnOn.count() && await turnOn.isVisible().catch(() => false)) {
+    await turnOn.click(); await page.waitForTimeout(900); tapped = true;
+  }
+  ok('4d.3 tapping the demo\'s own notification control never asks the browser for permission',
+    (await page.evaluate(() => window.__askedForPermission)) === false,
+    tapped ? 'control was tapped and permission was still not requested' : 'control was not present at all, which is also fine');
+  ok('4d.4 and the demo constructed no notifications during the session',
+    (await page.evaluate(() => window.__notificationsConstructed)) === 0);
   await ctx.close();
 }
 

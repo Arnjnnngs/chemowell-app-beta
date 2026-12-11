@@ -48,7 +48,9 @@ that had to be built; it is a consequence of the design.
 |---|---|
 | No service worker registered | The beta's worker already covers this path and is network-first for navigations, so the demo is served fresh. A second worker would only fight it over cache names on a shared origin — and the app's reload-on-controllerchange would have reloaded the page out from under whoever was holding the phone, mid-conversation, at a gala. |
 | No `manifest.webmanifest` link | A throwaway preview must not be installable to someone's home screen. |
-| Persistent PREVIEW banner | In the sticky header, so it is on **every** screen, not just Home. Says the data is a sample, asks them not to enter real information, says nothing is saved, and links to the waitlist. |
+| Persistent PREVIEW banner | In the sticky header, so it is on **every** screen, not just Home. Says the data is a sample, asks them not to enter real information, says nothing a visitor enters is kept, and links to the waitlist. |
+| No external scripts | The app loads four Capacitor bundles from a CDN with render-blocking `<script src>`. Measured: if that CDN *fails*, the page is fine; if it *hangs* — captive portal, blackholed DNS, ordinary venue wifi — parsing never resumes and the visitor gets a **blank white page**. A web preview can never be the native app, so all four are stripped and the generator asserts the host is absent. |
+| No notification permission, no notifications | Permission is granted per **origin** and persists on the visitor's device after the tab closes — the one thing the banner promises cannot happen. Both the request and the send return early. |
 | Header pill reads `DEMO` | So nobody mistakes the preview for the beta they were told about. |
 | `APP_VERSION` → `app-v96-demo` | A problem reported from the gala is traceable to this build rather than chased in the beta. |
 | Beta date-override box hidden | A developer tool. It reads as clutter — or as breakage — to a visitor. |
@@ -64,8 +66,11 @@ two symptoms, a treatment date, two upcoming appointments and two notes.
 
 Two things about it are deliberate and easy to undo by accident:
 
-* **Every medication id is `demo-`prefixed.** The thirteen ids in `RESERVED_LEGACY_MED_IDS` pull in
-  behaviour written for one specific person's care plan. This page is shown to strangers.
+* **Every medication id is `demo-`prefixed.** The app still carries id-keyed branches written for
+  one specific person's care plan (`med.id === 'dexamethasone'`, `.id === 'tylenol'`); a `demo-` id
+  matches neither. *(An earlier draft of this file cited `RESERVED_LEGACY_MED_IDS` as "the thirteen
+  reserved ids". That fence was removed in app-v78 and has zero occurrences in app-v96 — checked,
+  not assumed. The prefixing is still right; there is just no fence behind it.)*
 * **Unit strings are the app's own enum** — `'Fahrenheit'`, `'lbs'` — not abbreviations. Seeding
   `'F'` and `'lb'` matched neither, so `dispTemp`/`dispWeight` converted every reading and Home
   showed **"36.6 °F"** and **"76.2 lbs"**: a Celsius value and a kilogram value wearing imperial
@@ -76,8 +81,15 @@ Two things about it are deliberate and easy to undo by accident:
 ## Running it
 
     node tools/build-demo.mjs                      # regenerate demo/index.html
-    node test/demo-isolation.mjs                   # 38 checks
-    python3 falsify/sweep-demo.py                  # 14 mutants, all must be CAUGHT
+    node test/demo-isolation.mjs                   # 46 checks
+    node test/v75-no-other-patient.mjs             # the demo is in its SHIPPED list
+    BATCH=1-5 python3 falsify/sweep-demo.py        # 18 mutants, all must be CAUGHT
+
+The sweep is batched because running eighteen Chromium launches in one process OOM-killed the
+worker mid-run — and a `SIGKILL` does not unwind a `finally`, so it left `demo/index.html`
+**carrying a mutant** with its backup stranded beside it. Committing at that moment would have
+shipped a deliberately-broken preview to the gala. The sweeper now refuses to start when a stale
+backup exists, and restores by **regenerating** rather than copying a file back.
 
 Every patch in the generator asserts **exactly one** anchor match, so when the app moves the build
 **fails loudly** rather than quietly producing a half-patched demo. That is the point of generating
@@ -88,3 +100,35 @@ it instead of copying it: the thing shown to strangers cannot drift from the app
     git rm -r demo/ && git commit && git push
 
 Nothing else is affected. The beta does not know the demo exists.
+
+
+## What the independent audit found
+
+The Zero Day Auditor returned **SHIP** on the isolation claim, having attacked it across five
+storage surfaces at once — localStorage, sessionStorage, cookies, IndexedDB and the Cache API — on
+one shared origin, with the beta's service worker *active and controlling*, which is the state on
+Aaron's own phone. It drove a completed dose log and then called the app's real `eraseAllAppData()`
+through the test hook. Every surface came back unchanged.
+
+It also found four defects **in the guards rather than in the artifact**, all now fixed:
+
+| | What was wrong |
+|---|---|
+| F1 | The suite's only check on the write path under interaction was **vacuous**. Tapping "8 mg" raises a gap sheet whose button reads "Log 8 mg now" — the label loop matched that, `break`-ed, and never reached the `Confirm` behind it. So it compared two snapshots either side of a no-op. It now clicks through to completion and requires the demo's own entry count to move. |
+| F2 | `test/v75-no-other-patient.mjs` — the product-neutrality ratchet `release_check.sh` runs so a release cannot skip Rule 0 — did not list `demo/index.html`. The most exposed file in the repo, the only one handed to a stranger in person, was outside the guard. Added, and falsified by planting the owner's name and watching it go red. *(The auditor predicted adding it would fail the "no hardcoded dose" check because the sample has doses. Tested: it does not — that regex cannot cross a comma — so no allowance was needed.)* |
+| F3 | Check 4.10 could not fail: half of it was `'' === ''`, and the other half searched the page source for `-demo`, which the seed's own key prefix `chemowell-app-p-demo1-` already contains. It now reads the version off the screen. |
+| F4 | A visitor could be prompted for, and grant, **notification permission** — which is per-origin and persists after the tab closes. Both the request and the send are now gated off. |
+
+Two smaller ones: the banner said "nothing here is saved" while `Download CSV` does write a file,
+so it now says **"nothing you enter is kept"**; and the sample used the British *Diarrhoea* where
+the app uses *Diarrhea* in all five of its own occurrences.
+
+**The exemption worth saying out loud: nobody has opened this page on a real iPhone.** This sandbox
+has Chromium only. Module-scope `const` shadowing is spec behaviour rather than a vendor feature,
+and iOS Safari has had ES modules since 10.3 — but that is reasoning, not a measurement, and the
+gala will be held on real phones.
+
+**One pre-existing hazard the audit surfaced, which this release does not cause and does not fix:**
+`sw.js`'s `activate` handler deletes *every* Cache Storage bucket on `arnjnnngs.github.io` whose key
+is not its own. That is the one genuinely destructive cross-app mechanism on that shared origin.
+Nothing here triggers it; it is written down because it exists.
