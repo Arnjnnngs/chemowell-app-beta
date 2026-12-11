@@ -97,8 +97,22 @@ it instead of copying it: the thing shown to strangers cannot drift from the app
 
 ## A decision that was made in passing, and should not have been
 
-**The app's guided tour is switched off for visitors** — the sample seeds `tourDone: true`, so a
-visitor lands on a populated Home with no orientation at all.
+**The app's guided tour is removed from the demo build** — and the version of this section I wrote
+one commit ago was wrong twice, which is why it is rewritten rather than edited.
+
+It said the tour was "switched off". It was not: `tourDone: true` suppresses only the **auto** start.
+The tour was still two taps away — Settings → *Replay the walkthrough* — and its first card reads
+*"Welcome — let's set up together… this quick guide walks you through adding your first
+medication"*, with steps 3 and 4 opening the medication editor. **The demo's own guide was walking a
+stranger into typing a drug name and a dose, two inches under a banner asking them not to enter real
+information.** The button is now removed in the demo build, and check 4f.1 pins it.
+
+It also said the tour could be re-enabled "in one line (`tourDone: false`)". **Do not do that.** It
+would auto-start that same card on every visitor's first screen, which is worse than the problem it
+was offered as a fix for. If visitors should be walked through the app, step 1 needs rewriting for
+DEMO_MODE first.
+
+So: a visitor lands on a populated Home with no orientation at all.
 
 The requirement was that the welcome guide must not ask for real details. This build satisfied it by
 removing the guide outright, which is defensible — a tour highlighting controls over somebody else's
@@ -106,8 +120,8 @@ seeded data can confuse more than it helps — but **it was never recorded, prop
 PM found it by reading the generator. It is the single most load-bearing fact about a stranger's
 first ten seconds holding the phone, and it was inherited rather than decided.
 
-Written down here so it can be reversed in one line (`tourDone: false` in the seeded prefs) if
-Aaron wants visitors walked through it instead.
+That is still a decision Aaron should make rather than inherit — but the fix, if he wants one, is a
+rewritten first step, not a flag.
 
 ## Taking it down after the gala
 
@@ -141,7 +155,7 @@ It also found four defects **in the guards rather than in the artifact**, all no
 | | What was wrong |
 |---|---|
 | F1 | The suite's only check on the write path under interaction was **vacuous**. Tapping "8 mg" raises a gap sheet whose button reads "Log 8 mg now" — the label loop matched that, `break`-ed, and never reached the `Confirm` behind it. So it compared two snapshots either side of a no-op. It now clicks through to completion and requires the demo's own entry count to move. |
-| F2 | `test/v75-no-other-patient.mjs` — the product-neutrality ratchet `release_check.sh` runs so a release cannot skip Rule 0 — did not list `demo/index.html`. The most exposed file in the repo, the only one handed to a stranger in person, was outside the guard. Added, and falsified by planting the owner's name and watching it go red. *(The auditor predicted adding it would fail the "no hardcoded dose" check because the sample has doses. It does not — but **not because the sample passed inspection**. That regex needs a drug name from a six-name list, then 3–5 digits, then mg/ml, with no comma or newline between, so it never looked at the sample's doses at all. The real guard is the parsed check below.)* |
+| F2 | `test/v75-no-other-patient.mjs` — the product-neutrality ratchet `release_check.sh` runs so a release cannot skip Rule 0 — did not list `demo/index.html`. The most exposed file in the repo, the only one handed to a stranger in person, was outside the guard. Added, and falsified by planting the owner's name and watching it go red. *(The auditor predicted adding it would fail the "no hardcoded dose" check because the sample has doses. It does not — but **not because the sample passed inspection**. That regex needs a drug name from a six-name list, then 3–5 digits, then mg/ml, with no comma or newline between, so it never looked at the sample's doses at all. The real guard is the parsed check below — which reads medication **ids**, not doses. Reframing the risk onto id-keyed behaviour is deliberate (that is Rule 0 shape 4, "the big one"), but it means the demo still has no working dose-or-ceiling guard: a `name: 'Tylenol'` with `ceilingMax: 2500` in the sample would pass today. The sample is clean; the risk is the next person making the preview look richer.)* |
 | F3 | Check 4.10 could not fail: half of it was `'' === ''`, and the other half searched the page source for `-demo`, which the seed's own key prefix `chemowell-app-p-demo1-` already contains. It now reads the version off the screen. |
 | F4 | A visitor could be prompted for, and grant, **notification permission** — which is per-origin and persists after the tab closes. Both the request and the send are now gated off. |
 

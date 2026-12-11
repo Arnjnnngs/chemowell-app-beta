@@ -316,7 +316,7 @@ patch('stale CDN comment', `<!-- Capacitor bridge (native APK build only). On th
      call site already guards for that, so the app degrades to normal web behavior either way. -->`,
   '<!-- Capacitor bridge REMOVED in the demo build. A web preview can never be the native app, and\n'
   + '     the tags were render-blocking: a CDN that HANGS (captive portal, blackholed DNS) left the\n'
-  + '     page blank. The demo makes no external request at all. See tools/build-demo.mjs 6c. -->');
+  + '     page blank. The demo makes no external request ON LOAD (the waitlist link is one the visitor chooses). See tools/build-demo.mjs 6c. -->');
 
 // ---------------------------------------------------------------------------
 // 6e. THE GUIDED TOUR IS REMOVED FROM THE DEMO, NOT MERELY NOT-AUTOSTARTED (auditor B1).
@@ -356,6 +356,15 @@ patch('settings treatment subtitle',
 // "a preview must not be installable" was false on the one device the gala will actually involve,
 // and a guest could be left with a permanent icon pointing at a folder that gets deleted after the
 // event. The app's Help even tells iPhone users to do exactly that.
+// C2: the synapse shim exists ONLY so @capacitor/filesystem's UMD bundle can parse. Patch 6c
+// deleted that bundle, so the shim is dead code and its ten-line comment explains a guard for a
+// script that is no longer in the file. D9 corrected one such comment in this release and walked
+// past its neighbour eleven lines down; this is that neighbour.
+patch('dead synapse shim removed',
+  '<script>window.synapse = { exposeSynapse: function(){} };</script>',
+  '<!-- the synapse shim is gone too: it existed only so the filesystem bundle above could parse, '
+  + 'and that bundle is not in this build. See tools/build-demo.mjs 6c. -->');
+
 patch('manifest link removed',
   '<link rel="manifest" href="manifest.webmanifest">',
   '<!-- manifest deliberately omitted in the demo build: a preview must not be installable -->');

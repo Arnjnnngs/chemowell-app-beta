@@ -12,7 +12,7 @@
 <title>ChemoWell</title>
 <!-- Capacitor bridge REMOVED in the demo build. A web preview can never be the native app, and
      the tags were render-blocking: a CDN that HANGS (captive portal, blackholed DNS) left the
-     page blank. The demo makes no external request at all. See tools/build-demo.mjs 6c. -->
+     page blank. The demo makes no external request ON LOAD (the waitlist link is one the visitor chooses). See tools/build-demo.mjs 6c. -->
 <!-- capacitor core bundle omitted in the demo build: render-blocking, useless to a web preview, and a hanging CDN turns the page blank. See tools/build-demo.mjs. -->
 <!-- local-notifications bundle omitted in the demo build: render-blocking, useless to a web preview, and a hanging CDN turns the page blank. See tools/build-demo.mjs. -->
 <!-- v47 (Aaron-reported: exported CSV and the printable report went nowhere on the installed APK):
@@ -31,7 +31,7 @@
      just silently not working). This shim must load BEFORE the filesystem script below. It's a no-op:
      exposeSynapse() only wires up a rarely-used synchronous native-bridge proxy that ordinary async
      Filesystem.writeFile()/Share.share() calls never touch. -->
-<script>window.synapse = { exposeSynapse: function(){} };</script>
+<!-- the synapse shim is gone too: it existed only so the filesystem bundle above could parse, and that bundle is not in this build. See tools/build-demo.mjs 6c. -->
 <!-- filesystem bundle omitted in the demo build: render-blocking, useless to a web preview, and a hanging CDN turns the page blank. See tools/build-demo.mjs. -->
 <!-- share bundle omitted in the demo build: render-blocking, useless to a web preview, and a hanging CDN turns the page blank. See tools/build-demo.mjs. -->
 <style>
