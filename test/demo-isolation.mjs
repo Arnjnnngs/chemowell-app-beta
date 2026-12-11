@@ -72,6 +72,18 @@ const b = await chromium.launch();
 // The demo now starts its guided tour for every visitor (Aaron, 2026-12-11), so every section that
 // tests something ELSE has to get past it first -- exactly as a visitor who taps Skip guide does.
 // The tour's own section deliberately does NOT call this.
+// READ THE SAMPLE THE WAY THE DEMO HOLDS IT. There is no entries() test hook in the app, and the
+// shim is module-scoped, so the only honest route is the one read handle the demo exposes. The key
+// is DISCOVERED, not pinned: a literal like 'chemowell-app-entries-v1' in a suite is the mistake
+// that broke three patches and several suites on every legitimate release here.
+const sampleEntries = async (page) => await page.evaluate(() => {
+  if (typeof window.__demoShimRead !== 'function' || typeof window.__demoShimKeys !== 'function') return null;
+  const key = window.__demoShimKeys().find(k => /entries/.test(k));
+  if (!key) return null;
+  try { const v = JSON.parse(window.__demoShimRead(key)); return Array.isArray(v) ? v : null; }
+  catch (e) { return null; }
+});
+
 const skipTour = async (page) => {
   const btn = page.locator('button:has-text("Skip guide")').last();
   if (await btn.count() && await btn.isVisible().catch(() => false)) {
@@ -81,6 +93,11 @@ const skipTour = async (page) => {
 
 // Data standing in for what is already on Aaron's phone: a real profile with real entries, under
 // the real key names the beta uses.
+// R4-7: the beta's version is READ from the beta, not typed in. A pinned 'app-v96' here would have
+// gone stale on the next release -- the exact failure Rule 5 was written for after three patches
+// and several suites broke on legitimate version bumps.
+const BETA_VERSION = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
+  .match(/const APP_VERSION = '([^']+)'/) || [, 'unknown'])[1];
 const BETA_SEED = `(() => {
   const P = 'chemowell-app-p-p1-';
   localStorage.setItem('chemowell-app-profiles-v1', JSON.stringify({ list: [{ id: 'p1', name: 'Aaron', createdAt: 1 }], activeId: 'p1' }));
@@ -88,7 +105,7 @@ const BETA_SEED = `(() => {
   localStorage.setItem(P + 'prefs-v1', JSON.stringify({ patientName: 'Aaron', onboarded: true, treatmentType: 'chemo', sex: 'other', tourDone: true }));
   localStorage.setItem(P + 'med-v1', JSON.stringify({ version: 2, archivedMeds: {}, meds: [{ id: 'realmed', name: 'AaronsRealMed', quickLog: true, doses: [{ label: '10 mg', mg: 10 }] }] }));
   localStorage.setItem(P + 'entries-v1', JSON.stringify([{ id: 'REAL-ENTRY-1', medId: 'realmed', dose: '10 mg', mg: 10, ts: 1764000000000 }]));
-  localStorage.setItem('chemowell-app-seen-version', 'app-v96');
+  localStorage.setItem('chemowell-app-seen-version', '${BETA_VERSION}');
 })()`;
 
 async function ctxWithBetaData() {
@@ -431,6 +448,17 @@ console.log('');
   // as behavioural proof would be the same overclaim this release is full of corrections for.
   ok('4d.4 (smoke, not proof) no notification was constructed during the session',
     (await page.evaluate(() => window.__notificationsConstructed)) === 0);
+  // R4-3. 4d.3 passes when the control is ABSENT, which is exactly the state the fix creates -- so
+  // on its own it would pass just as happily on a demo that had lost its Settings screen entirely.
+  // It was also green, before this release, on a button that was present and did nothing: the
+  // permission call behind it is gated, so tapping it changed not one pixel. These two say what
+  // should be there INSTEAD of the dead control: no button, and a sentence explaining why.
+  ok('4d.5 the demo offers no notification button for a visitor to tap in vain',
+    (await page.locator('button:has-text("Turn on notifications")').count())
+      + (await page.locator('button:has-text("Check again")').count()) === 0,
+    'a control that cannot work is worse than no control');
+  ok('4d.6 and the preview says plainly that reminders are off',
+    (await page.locator('[data-demo-notif-note]').count()) === 1);
   await ctx.close();
 }
 
@@ -557,12 +585,15 @@ console.log('');
   ok('4f.7 the Help note no longer promises unconditionally that their log stays on the device',
     !/note: "Nothing you log is sent anywhere in either version\. It stays on this device\."/.test(demoSrc));
   // Pins the MECHANISM, and says so. A visitor opening the preview in the morning used to see rows
-  // stamped later today, with Home reading "just now" for them. Parsing locale clock times out of
-  // the rendered Journal would be a more direct check and a far more fragile one; this asserts the
-  // clamp that makes the condition impossible, and mutant 26 removes the clamp and turns it red.
-  ok('4f.9 the sample cannot contain a future-dated row',
-    /const ts = \(typeof e\.ts === 'number' && e\.ts > now - 60000\) \? now - 90000 : e\.ts;/.test(demoSrc),
-    'without the clamp, a morning visitor sees entries stamped later today');
+  // stamped later today, with Home reading "just now" for them. This asserted the one-line clamp
+  // that fixed it -- and audit round 4 showed the clamp itself was wrong, because it moved every
+  // such row to the SAME instant: six rows all reading 7:03 AM. So the mechanism changed, and a
+  // check that pins a mechanism has to change with it. The behavioural half now lives in 4i, which
+  // drives the clock to 07:05 and 00:20 and reads the rows; this is the source half.
+  ok('4f.9 the sample spreads its later-today rows into the past rather than stamping them alike',
+    /entries\.filter\(e => typeof e\.ts === 'number' && e\.ts > now - 60000\)/.test(demoSrc)
+      && /late\.forEach\(\(e, i\) =>/.test(demoSrc),
+    'see 4i for the behavioural check at an early hour');
 
   ok('4f.8 and Help still says what the preview DOES do, rather than going silent',
     /it is a temporary page|This preview keeps nothing/i.test(demoSrc));
@@ -624,6 +655,132 @@ console.log('');
     'the <meta> itself must be gone; a comment mentioning it is fine');
 }
 
+// 4h. THE SAMPLE MUST BE IN THE SHAPE THE APP READS. Audit round 4's BLOCK: the two seeded symptoms
+//     used medId:'symptom' with a symptomId, where the app's own logSymptom() writes
+//     medId:'symptom_<type>' with symptomType and symptomEntries() filters on the 'symptom_' prefix.
+//     So the Symptoms screen -- the screen the new tour navigates a visitor to in step 5 -- read
+//     "No symptoms or reactions logged yet", the rows appeared in History under the raw internal
+//     name "symptom", and they were COUNTED AS DOSES in the day totals. Nothing caught it: the med
+//     ratchet parses only the meds array, and 72 checks said nothing about this screen although the
+//     release had just added a tour step pointing at it. Same class as the 'F'/'lb' unit bug --
+//     a seed that bypasses the app's writer has to match it field for field, and only the rendered
+//     screen proves it does. So these assert the SCREEN, not the seed.
+{
+  const ctx = await b.newContext({ viewport: { width: 390, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(e.message));
+  await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
+  await page.waitForTimeout(1400);
+  await skipTour(page);
+
+  const go = async (label) => {
+    const t = page.locator('button:has-text("' + label + '")').first();
+    if (await t.count()) { await t.click(); await page.waitForTimeout(800); return true; }
+    return false;
+  };
+  const bodyText = async () => await page.locator('body').innerText();
+
+  await go('Symptoms');
+  const sym = await bodyText();
+  // The app's own empty state IS the bug report, exactly as the Enhancer rule says: if this string
+  // is on screen, the sample did not reach the screen, whatever the seed array looks like.
+  ok('4h.1 the Symptoms screen is not empty for a visitor the tour sends there',
+    !/No symptoms or reactions logged yet/i.test(sym),
+    'the app\'s own empty state is on screen, so the seeded rows are invisible to it');
+  ok('4h.2 the seeded symptoms render under their real names, not an internal id',
+    /Nausea/.test(sym) && /Fatigue/.test(sym) && !/^\s*symptom\s*$/m.test(sym));
+  // A symptom type the app does not know renders as the raw key. 'tiredness' was exactly that.
+  const types = await page.evaluate(() => Object.keys((window.__v86Test && window.__v86Test.symptomTypes()) || {}));
+  const all = await sampleEntries(page);
+  const seeded = (all || []).filter(e => e.medId && e.medId.indexOf('symptom_') === 0).map(e => e.symptomType);
+  ok('4h.3 every seeded symptom is a type the app actually has a name for',
+    seeded.length > 0 && seeded.every(t => types.includes(t)),
+    seeded.join(', ') + ' | known: ' + types.length + ' types');
+
+  await go('Home'); await go('Reports');
+  const openHistory = page.locator('text=Review dose, symptom, and vital logs by day').first();
+  if (await openHistory.count()) { await openHistory.click(); await page.waitForTimeout(900); }
+  const hist = await bodyText();
+  const dayLines = hist.split('\n').filter(l => /\bdoses?\b/.test(l) && /·|dose/.test(l));
+  ok('4h.4 History counts symptoms as symptoms, not as doses',
+    dayLines.some(l => /symptom/.test(l)),
+    'day summaries: ' + dayLines.slice(0, 4).join(' / '));
+  ok('4h.5 and no History row is labelled with a raw internal id',
+    !/\n\s*symptom\s*\n/.test(hist));
+  ok('4h.6 no page errors while reading the sample', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+}
+
+// 4i. A SAMPLE ROW DATED LATER TODAY HAS TO MOVE, AND THE MOVE MUST NOT MAKE THE DAY ABSURD.
+//     4f.9 forbids a future row and is satisfied by moving every one of them to the same instant --
+//     which audit round 4 measured at 07:05 as six rows all reading 7:03 AM: three medications, a
+//     temperature, a weight and a blood pressure in one minute. The rule was kept and the screen
+//     was nonsense. This drives the clock to an early hour, the case Aaron hits checking it over
+//     breakfast, and requires the rows to be spread as well as in the past.
+{
+  for (const clock of ['07:05', '00:20']) {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 900 } });
+    const page = await ctx.newPage();
+    const when = new Date(); const [hh, mm] = clock.split(':').map(Number);
+    when.setHours(hh, mm, 0, 0);
+    await page.clock.install({ time: when });
+    await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
+    await page.waitForTimeout(1400);
+    await skipTour(page);
+    const all = await sampleEntries(page);
+    const nowMs = await page.evaluate(() => Date.now());
+    const dayStart = new Date(nowMs); dayStart.setHours(0, 0, 0, 0);
+    const rows = all === null ? null
+      : all.filter(e => e.ts >= dayStart.getTime() && e.ts <= nowMs).map(e => e.ts).sort((a, c) => a - c);
+    ok('4i.1 at ' + clock + ' the preview still has a populated day',
+      rows && rows.length >= 3, (rows ? rows.length : 'null') + ' rows today');
+    const minutes = new Set((rows || []).map(ts => Math.floor(ts / 60000)));
+    ok('4i.2 at ' + clock + ' today\'s rows are not all stamped the same minute',
+      rows && rows.length >= 3 ? minutes.size >= Math.min(3, rows.length) : false,
+      (rows ? rows.length : 0) + ' rows across ' + minutes.size + ' distinct minute(s)');
+    ok('4i.3 at ' + clock + ' no row is in the future',
+      all !== null && all.every(e => typeof e.ts !== 'number' || e.ts <= nowMs),
+      all === null ? 'could not read the sample' : all.length + ' rows checked');
+    await ctx.close();
+  }
+}
+
+// 4j. EVERY SCREEN THAT PROMISES THE VISITOR THEIR DATA IS KEPT. Finding B2 fixed Settings, About
+//     and Help; audit round 4 found four more surfaces still saying it, one of them (Meds) visible
+//     behind tour step 3. 4f.3 only ever read the Settings screen, so it could not see them. This
+//     reads the promise CLASS off each screen in turn rather than grepping one page for one string.
+{
+  const KEPT = /(stored|stays|lives|kept|saved)\s+(on\s+)?(this|your)\s+(device|phone)|lives on this device only|Nothing is stored anywhere else/i;
+  const ctx = await b.newContext({ viewport: { width: 390, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
+  await page.waitForTimeout(1400);
+  await skipTour(page);
+  const drawer = async (item) => {
+    const home = page.locator('button:has-text("Home")').first();
+    if (await home.count()) { await home.click(); await page.waitForTimeout(350); }
+    await page.locator('[data-tour="menu-btn"]').first().click();
+    await page.waitForTimeout(450);
+    const t = page.locator('button:has-text("' + item + '")').first();
+    if (!(await t.count())) return false;
+    await t.click(); await page.waitForTimeout(850); return true;
+  };
+  for (const [screen, open] of [
+    ['Meds', async () => { const t = page.locator('button:has-text("Meds")').first();
+      if (await t.count()) { await t.click(); await page.waitForTimeout(800); return true; } return false; }],
+    ['Account', async () => await drawer('Account')],
+    ['Settings', async () => await drawer('Settings')]
+  ]) {
+    const opened = await open();
+    const txt = opened ? await page.locator('body').innerText() : '';
+    const hit = (txt.match(KEPT) || [])[0];
+    ok('4j.' + screen + ' does not tell a preview visitor their data is kept on their device',
+      opened && !hit, opened ? (hit ? 'found: "' + hit + '"' : 'clean') : 'the screen did not open');
+  }
+  await ctx.close();
+}
+
 // 5. THE READ SIDE. Checks 1.x prove the demo does not WRITE real storage. They cannot see a shim
 //    that FALLS BACK to real storage for a key it has not seeded -- which would hand a visitor
 //    whatever the beta left on the same origin. The app uses no qualified storage form anywhere, so
@@ -637,7 +794,9 @@ console.log('');
                       'window.sessionStorage', 'globalThis.sessionStorage', 'self.sessionStorage']) {
     ok('5.1 the demo never reaches the real storage via ' + form, !demoSrc.includes(form));
   }
-  ok('5.2 the localStorage shim is the one the module actually binds',
+  // R4-9. This is a grep for the declaration, and its old label ("the one the module actually
+  // binds") claimed more than a grep can know. 5.5 below is the one that actually binds it.
+  ok('5.2 the shim is DECLARED in the module (source check)',
     demoSrc.includes('const localStorage = {'));
   ok('5.3 sessionStorage is shadowed too, so the reset-on-reload promise is literally true',
     demoSrc.includes('const sessionStorage = {'));
@@ -645,6 +804,31 @@ console.log('');
   ok('5.4 the file really does contain storage calls for 5.1 to be about',
     (demoSrc.match(/localStorage\./g) || []).length > 10,
     (demoSrc.match(/localStorage\./g) || []).length + ' calls');
+  // R4-5. EVERY CHECK ABOVE IS A GREP, and audit round 4 proved that is not enough: a mutant
+  // reading through `top.localStorage` SURVIVED all 72, because 5.1's list named only window,
+  // globalThis and self. `top`, `parent`, `frames`, `document.defaultView` and the bracket forms
+  // were all unlisted, and a list of the forms somebody thought of is not a guard. The generator
+  // now refuses the SHAPE at build time; this is the behavioural half, which does not care what
+  // form the bypass takes. It plants a value in the REAL storage under a key the demo has never
+  // seeded, then asks the demo to read that key. A shim that falls back -- by any route -- returns
+  // it. A shim that shadows returns null.
+  ok('5.5 the shim really is what the module reads through, whatever route a bypass might take',
+    await (async () => {
+      const ctx = await b.newContext({ viewport: { width: 390, height: 900 } });
+      const page = await ctx.newPage();
+      await page.goto(ORIGIN + '/index.html', { waitUntil: 'load' });
+      await page.evaluate(() => window.localStorage.setItem('__r4_canary', 'REAL-STORAGE-LEAKED'));
+      await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
+      await page.waitForTimeout(1200);
+      // Resolved in MODULE scope by the demo itself -- the same binding every one of the app's own
+      // storage calls uses. 'NO-HOOK' fails the check rather than passing it quietly.
+      const seen = await page.evaluate(() => (typeof window.__demoShimRead === 'function')
+        ? window.__demoShimRead('__r4_canary') : 'NO-HOOK');
+      const real = await page.evaluate(() => window.localStorage.getItem('__r4_canary'));
+      await ctx.close();
+      return seen === null && real === 'REAL-STORAGE-LEAKED';
+    })(),
+    'the demo must read null for a key only the real storage holds');
 }
 
 await b.close();

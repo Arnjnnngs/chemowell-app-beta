@@ -64,8 +64,6 @@ A sample patient with five medications (two scheduled, three as-needed, one with
 ten days of doses with a couple of deliberate gaps, temperature / weight / blood-pressure readings,
 two symptoms, a treatment date, two upcoming appointments and two notes.
 
-Two things about it are deliberate and easy to undo by accident:
-
 * **Every medication id is `demo-`prefixed.** The app still carries id-keyed branches written for
   one specific person's care plan (`med.id === 'dexamethasone'`, `.id === 'tylenol'`); a `demo-` id
   matches neither. *(An earlier draft of this file cited `RESERVED_LEGACY_MED_IDS` as "the thirteen
@@ -77,13 +75,24 @@ Two things about it are deliberate and easy to undo by accident:
   labels. Arithmetically correct, clinically nonsense, and invisible to every structural check —
   it was caught by looking at a screenshot. `test/demo-isolation.mjs` 4b now asserts the class
   (plausible human ranges in the unit shown), not those two values.
+* **Symptoms are written the way `logSymptom()` writes them** — `medId: 'symptom_<type>'` plus
+  `symptomType`, because `symptomEntries()` filters on that prefix. The first version of the sample
+  used `medId: 'symptom'` with a `symptomId`, a type name the app does not have (`tiredness`; the
+  app calls it `fatigue`) and a numeric `severity`, which is a word and only skin reactions carry
+  it. Nothing was wrong with the data in the abstract and three things were wrong on the screen:
+  the **Symptoms tab read "No symptoms or reactions logged yet"** — the screen the guided tour sends
+  every visitor to in step 5 — the rows appeared in **History under the raw internal name
+  "symptom"**, and they were **counted as doses** in the day totals, so a day with three
+  medications read "4 doses". Same lesson as the units above: a seed that bypasses the app's own
+  writer has to match it field for field, and only the rendered screen proves it does. `4h` now
+  asserts the screen rather than the array.
 
 ## Running it
 
     node tools/build-demo.mjs                      # regenerate demo/index.html
-    node test/demo-isolation.mjs                   # 72 checks
+    node test/demo-isolation.mjs                   # 90 checks
     node test/v75-no-other-patient.mjs             # 37 checks; the demo is in its SHIPPED list
-    for B in 1-6 7-12 13-18 19-24 25-29; do BATCH=$B python3 falsify/sweep-demo.py; done   # 29 mutants, all CAUGHT
+    for B in 1-6 7-12 13-18 19-24 25-30 31-34; do BATCH=$B python3 falsify/sweep-demo.py; done   # 34 mutants, all CAUGHT
 
 The sweep is batched because running eighteen Chromium launches in one process OOM-killed the
 worker mid-run — and a `SIGKILL` does not unwind a `finally`, so it left `demo/index.html`

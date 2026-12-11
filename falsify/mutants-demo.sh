@@ -39,9 +39,12 @@ MUTANT_DESC_9="the sample is never seeded, so the demo opens on the first-run se
 p = "})();\n// =================== END DEMO BUILD HEADER"
 r = "});\n// =================== END DEMO BUILD HEADER"
 
+# R4-7: was pinned to "app-v96-demo" / "app-v95" and would have broken on the next legitimate
+# release, which is the mistake Rule 5 names explicitly. Prefixing the seeded value makes it drift
+# from whatever the build declares, whatever that is.
 MUTANT_DESC_10="the seeded seen-version drifts, so the What's New modal greets every visitor"
-p = "__demoMem.set('chemowell-app-seen-version', \"app-v96-demo\");"
-r = "__demoMem.set('chemowell-app-seen-version', \"app-v95\");"
+p = "set('chemowell-app-seen-version', \""
+r = "set('chemowell-app-seen-version', \"stale-"
 
 MUTANT_DESC_11="sessionStorage is not shadowed, so the demo writes the last-open tab to the device"
 p = "const sessionStorage = {"
@@ -74,9 +77,11 @@ MUTANT_DESC_17="the demo can fire notifications again"
 p = "function sendNotif(rawTitle, body, tag) {\n  if (DEMO_MODE) return;"
 r = "function sendNotif(rawTitle, body, tag) {\n  if (false) return;"
 
+# R4-7: was pinned to two exact version strings. The property that matters is the -demo suffix,
+# not the number in front of it, so strip the suffix instead.
 MUTANT_DESC_18="the version patch is dropped, so the demo is indistinguishable from the beta"
-p = "const APP_VERSION = 'app-v96-demo';"
-r = "const APP_VERSION = 'app-v96';"
+p = "-demo';"
+r = "';"
 
 MUTANT_DESC_19="the banner reverts to a claim the Voice already ruled false"
 p = "Sample data. Please don\\u2019t enter real information \\u2014 it all resets when you reload."
@@ -110,9 +115,12 @@ MUTANT_DESC_25="the browser notice card tells every web visitor to install the p
 p = "const homeScreenPoint = DEMO_MODE ? ['This is a preview'"
 r = "const homeScreenPoint = false ? ['This is a preview'"
 
+# Re-anchored. 26 broke the one-line clamp, and audit round 4 showed the clamp itself was the
+# defect (it stamped every moved row with the same instant), so it is gone and the spread replaced
+# it. This disables the spread entirely, which puts rows back in the future.
 MUTANT_DESC_26="a sample row is dated in the future again"
-p = "const ts = (typeof e.ts === 'number' && e.ts > now - 60000) ? now - 90000 : e.ts;"
-r = "const ts = e.ts;"
+p = "const late = entries.filter(e => typeof e.ts === 'number' && e.ts > now - 60000)"
+r = "const late = entries.filter(e => false)"
 
 MUTANT_DESC_27="the demo gets the app's real setup walkthrough, which tells a stranger to add a medication"
 p = "const TOUR_STEPS = DEMO_MODE ? ["
@@ -128,3 +136,37 @@ r = "if (false) { const savedStep"
 MUTANT_DESC_29="a demo tour step loses its way forward, stranding the visitor mid-guide"
 p = "    next: 'Next', navTarget: 'reports' },\n  { target: 'nav-symptoms', title: 'Symptoms',"
 r = "    navTarget: 'reports' },\n  { target: 'nav-symptoms', title: 'Symptoms',"
+
+# ---------------------------------------------------------------------------------------------
+# Mutants 30-34: one for each guard audit round 4 made necessary. 30 is the auditor's own survivor.
+# ---------------------------------------------------------------------------------------------
+
+# THE ONE THAT SURVIVED. The auditor wrote this and all 72 checks passed, because the read side was
+# defended by a list of six strings naming window/globalThis/self and nothing else. 5.5 is now
+# behavioural -- it plants a value in the real storage under a key the demo never seeded and
+# requires the demo to read null -- so the route the bypass takes stopped mattering.
+MUTANT_DESC_30="the shim falls back to real storage through a window alias the old check did not list"
+p = "  getItem: (k) => (__demoMem.has(String(k)) ? __demoMem.get(String(k)) : null),"
+r = "  getItem: (k) => (__demoMem.has(String(k)) ? __demoMem.get(String(k)) : top.localStorage.getItem(String(k))),"
+
+# R4-1, the BLOCK. Symptoms written in a shape symptomEntries() cannot see: the screen the tour
+# sends every visitor to reads "No symptoms logged yet", and the rows become doses in History.
+MUTANT_DESC_31="the sample's symptoms go back to a shape the app cannot read"
+p = "add({ medId: 'symptom_' + type, symptomType: type, ts,"
+r = "add({ medId: 'symptom', symptomId: type, ts,"
+
+# R4-2. Keeps the rows in the past -- 4f.9 and 4i.3 stay green -- and stamps them all alike, which
+# is exactly what the first fix did and what only 4i.2 can see.
+MUTANT_DESC_32="every later-today row is stamped the same minute again"
+p = "late.forEach((e, i) => { e.ts = Math.round(lo + ((hi - lo) * (i + 1)) / (late.length + 1)); });"
+r = "late.forEach((e) => { e.ts = hi; });"
+
+# R4-3. The button was present and did nothing, because the permission call behind it is gated.
+MUTANT_DESC_33="the dead notification button is back for a visitor to tap in vain"
+p = "function notifPermissionStatusBlock() {\n  if (DEMO_MODE) return"
+r = "function notifPermissionStatusBlock() {\n  if (false) return"
+
+# R4-4. One of the four surfaces that still promised a stranger their data was kept.
+MUTANT_DESC_34="the Account screen promises a visitor their data lives on their device"
+p = ", DEMO_MODE ? 'Plan, patient profiles, and data export. Nothing in this preview is stored"
+r = ", false ? 'Plan, patient profiles, and data export. Nothing in this preview is stored"

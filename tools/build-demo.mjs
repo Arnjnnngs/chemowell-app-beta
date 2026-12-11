@@ -88,6 +88,18 @@ const sessionStorage = {
   get length() { return __demoSessionMem.size; }
 };
 
+// A SINGLE HANDLE FOR THE BEHAVIOURAL READ CHECK (R4-5). Everything protecting the read side was a
+// grep until audit round 4 wrote a mutant that reached real storage through one of the window's own
+// aliases, and it survived all 72 checks. The generator now refuses that SHAPE at build time --
+// including in prose, which is why this comment does not spell the alias out -- but a grep is
+// still a grep. test/demo-isolation.mjs 5.5 plants a value in the REAL storage under a key the demo
+// has never seeded and then calls this, which resolves localStorage in MODULE scope exactly as
+// every one of the app's own ~50 call sites does. A shim that falls back to the real storage by any
+// route returns the planted value; a shim that shadows returns null. It exposes nothing a visitor
+// could not already read -- the in-memory sample is on the screen in front of them.
+window.__demoShimRead = (k) => localStorage.getItem(k);
+window.__demoShimKeys = () => [...__demoMem.keys()];
+
 // ---- the sample this preview opens with --------------------------------------------------------
 // Generic, obviously-fake, and demo-prefixed on every id. The app still carries id-keyed branches
 // written for one specific person's care plan (med.id === 'dexamethasone', .id === 'tylenol'); a
@@ -140,21 +152,7 @@ const sessionStorage = {
   // Ten days of plausible history, so History, Reports and every chart have something real to draw.
   const entries = [];
   let n = 0;
-  // NOTHING IN THE SAMPLE MAY BE DATED IN THE FUTURE (auditor C6). Today's rows sit at fixed clock
-  // hours (07:45, 08:10, 09:00, 09:10, 11:05, 14:30), so a visitor opening the preview in the
-  // morning saw entries stamped later today and Home read "just now" for them. Harmless at an
-  // evening event -- and exactly what Aaron would hit checking it on his phone over breakfast,
-  // which is the one thing four reviews have asked him to do.
-  // NOTHING IN THE SAMPLE MAY BE DATED IN THE FUTURE (auditor C6), and the day must not look empty
-  // either. Today's rows sit at fixed clock hours (07:45 … 14:30), so a visitor opening the preview
-  // in the morning saw entries stamped LATER today, with Home reading "just now" for them. Simply
-  // dropping those rows was the first fix and it was worse: before 07:45 the day had nothing in it
-  // at all, and the suite's own write-path check went blind because there was no count to move.
-  // Clamping instead keeps the day populated at any hour and can never show the future.
-  const add = (e) => {
-    const ts = (typeof e.ts === 'number' && e.ts > now - 60000) ? now - 90000 : e.ts;
-    entries.push({ id: 'demo-e' + (++n), ...e, ts });
-  };
+  const add = (e) => { entries.push({ id: 'demo-e' + (++n), ...e }); };
   for (let d = -10; d <= 0; d++) {
     // the two scheduled medications, taken most days -- with a couple of genuine gaps, because a
     // sample with a perfect record shows none of what the app is actually for
@@ -176,9 +174,47 @@ const sessionStorage = {
     if (d % 5 === 0) add({ medId: 'blood_pressure', sys: 118 + (d % 3), dia: 74 + (d % 2),
       dose: (118 + (d % 3)) + '/' + (74 + (d % 2)) + ' mmHg', mg: 0, ts: at(d, 9, 10) });
   }
-  add({ medId: 'symptom', symptomId: 'tiredness', severity: 3, dose: 'Tiredness \\u2014 moderate', mg: 0, ts: at(-2, 16, 0) });
-  add({ medId: 'symptom', symptomId: 'nausea', severity: 2, dose: 'Nausea \\u2014 mild', mg: 0, ts: at(-1, 10, 30) });
+  // SYMPTOMS MUST BE WRITTEN IN THE SHAPE THE APP READS, which the first version of this sample was
+  // not, and audit round 4 caught it by rendering the screen the new tour navigates to. The old seed
+  // used medId:'symptom' with a symptomId and a numeric severity. The app's own writer logSymptom()
+  // produces medId:'symptom_<type>' with symptomType, and symptomEntries() filters on
+  // medId.indexOf('symptom_') === 0 -- so the rows were invisible to the Symptoms screen, showed up
+  // in History under the raw internal name "symptom", and were COUNTED AS DOSES in the day totals.
+  // 'tiredness' is not a type either: the app's enum calls it 'fatigue'. And severity is a word
+  // ('mild'/'moderate'/'severe') that only skin reactions carry, not a 1-10 number on everything.
+  // The lesson is the one the 'F'/'lb' unit bug already taught: a seed that does not go through the
+  // app's own writer has to match it field for field, and only rendering the screen proves it does.
+  const symptom = (type, ts, note) => add({ medId: 'symptom_' + type, symptomType: type, ts,
+    note: note || '', dose: null, mg: 0 });
+  symptom('nausea', at(-1, 10, 30), 'Worse on an empty stomach. Settled after the anti-sickness tablet.');
+  symptom('nausea', at(-4, 13, 15), '');
+  symptom('fatigue', at(-2, 16, 0), 'Tiredness worst mid-afternoon.');
+  symptom('headache', at(-5, 20, 10), '');
   add({ medId: 'chemo_date', dose: 'Treatment scheduled', mg: 0, ts: at(-7, 9, 0), loggedAt: now - 8 * DAY });
+  // NOTHING IN THE SAMPLE MAY BE DATED IN THE FUTURE (auditor C6), the day must not look empty
+  // either, and -- audit round 4 -- the fix for the first two must not make the day absurd.
+  //
+  // Today's rows sit at fixed clock hours (07:45 … 20:40), so a visitor opening the preview in the
+  // morning saw entries stamped LATER today, with Home reading "just now" for them. Dropping those
+  // rows was the first fix and it was worse: before 07:45 the day had nothing in it at all, and the
+  // suite's own write-path check went blind because there was no count to move. Clamping them all
+  // to one instant was the second, and round 4 measured what that looks like at 07:05 -- six rows
+  // all reading 7:03 AM: three different medications, a temperature, a weight and a blood pressure,
+  // every one in the same minute, with all three vital tiles saying "2m ago". Correct by the letter
+  // of the rule and nonsense on the screen, in the exact case the comment claimed to have fixed.
+  //
+  // So spread them, keeping their original order, across what is left of today. The lower bound
+  // stops the rows crossing midnight backwards into yesterday, and the hi - 1000 * late.length term
+  // guarantees the window is wide enough that no two rows can land on the same millisecond.
+  {
+    const late = entries.filter(e => typeof e.ts === 'number' && e.ts > now - 60000).sort((a, b) => a.ts - b.ts);
+    if (late.length) {
+      const dayStart = new Date(now); dayStart.setHours(0, 0, 0, 0);
+      const hi = now - 90000;
+      const lo = Math.min(Math.max(dayStart.getTime() + 300000, hi - late.length * 660000), hi - 1000 * late.length);
+      late.forEach((e, i) => { e.ts = Math.round(lo + ((hi - lo) * (i + 1)) / (late.length + 1)); });
+    }
+  }
   entries.sort((a, b) => a.ts - b.ts);
   put(P + 'entries-v1', entries);
 
@@ -362,8 +398,50 @@ patch('demo tour replaces the setup walkthrough', 'const TOUR_STEPS = [', "const
 // the mutant correctly SURVIVED. Dead code that looks load-bearing is worse than no code, so it is
 // gone. What is left is the real dependency, asserted rather than assumed: if the app ever stops
 // restoring the tour at load, this build fails instead of quietly shipping a demo with no guide.
-// It fires once -- endTour() writes tourDone: true -- and a visitor mid-tour keeps their place.
+// It fires once in the sense that matters: endTour() writes tourDone: true to the in-memory prefs,
+// so finishing or skipping does not re-enter the tour. It does NOT survive a reload -- the shim is
+// memory-backed, so a reload restarts the tour at step 0, which is what a preview should do. An
+// earlier version of this comment claimed a visitor mid-tour "keeps their place" across a reload;
+// audit round 4 measured that and it is false.
 // The guard itself lives with the other build-time assertions, where `out` exists.
+
+// R4-3. In the state every visitor's phone is in (Notification.permission === 'default') the
+// Settings control "Turn on notifications" did nothing at all -- the permission request is gated in
+// DEMO_MODE, correctly, so the button called a function that returns immediately and the screen did
+// not change. In the 'denied' state it was worse than useless: it told the visitor to go into their
+// browser settings and grant notifications for this ORIGIN, which is the whole origin, shared with
+// the real beta. A dead control and a door, on one screen. Both replaced with what is true here.
+patch('demo says plainly that reminders are off, instead of offering a dead button',
+  "function notifPermissionStatusBlock() {",
+  "function notifPermissionStatusBlock() {\n  if (DEMO_MODE) return h('div', { style: { marginTop: '10px' } },\n    h('div', { style: { fontSize: '12.5px', fontWeight: '700', color: '#9A6419' } }, 'Reminders are off in this preview'),\n    h('div', { 'data-demo-notif-note': 'true', style: { fontSize: '12px', color: '#6D5247', marginTop: '3px', lineHeight: '1.4' } }, 'The preview never sends a notification and never asks your browser for permission. In the real app this is where dose and appointment reminders are switched on.')\n  );");
+patch('demo notifications blurb tells the truth',
+  "isNativeApp() ? 'Dose and appointment reminders are pre-scheduled with your phone",
+  "DEMO_MODE ? 'The preview does not send reminders. In the real app, dose and appointment reminders arrive on your phone.' : isNativeApp() ? 'Dose and appointment reminders are pre-scheduled with your phone");
+
+// R4-4. B2's "stored on this device" sweep covered Settings, About and Help and MISSED four more
+// surfaces, one of which (Meds) is visible behind tour step 3. Every one of them promises a
+// stranger that what they do is kept, in an app whose own banner says it all resets on reload.
+patch('meds blurb does not promise the sample is kept',
+  ", 'Review, add, edit, or remove the active medication list.",
+  ", DEMO_MODE ? 'Review, add, edit, or remove the sample medication list \\u2014 nothing you change here is saved.' : 'Review, add, edit, or remove the active medication list.");
+patch('account blurb does not promise the sample is kept',
+  ", 'Plan, patient profiles, and data export",
+  ", DEMO_MODE ? 'Plan, patient profiles, and data export. Nothing in this preview is stored \\u2014 it all resets when you reload.' : 'Plan, patient profiles, and data export");
+patch('start over does not claim the sample is stored',
+  ", 'Erase everything stored on this device",
+  ", DEMO_MODE ? 'This preview stores nothing, so there is nothing to erase \\u2014 reloading the page already puts the sample back as it was.' : 'Erase everything stored on this device");
+patch('backup blurb does not urge a visitor to save the sample',
+  "'A backup holds everything for this profile",
+  "DEMO_MODE ? 'In the real app a backup holds the whole profile and is how you move to a new phone. Here it only writes out the sample patient, so there is nothing of yours in it.' : 'A backup holds everything for this profile");
+
+// R4-8. A LATENT HAZARD rather than a live defect, and worth closing now because the day it fires
+// is a day nobody is looking at the demo. The "Send a gift" card is kept off the preview only by
+// SUPPORT_LINK still containing the word REPLACE; the sample seeds far more than the 20 entries the
+// prompt waits for, so the first time a real donation link is set, the demo starts asking strangers
+// at a gala for money. Gate it on DEMO_MODE so the link's state stops being what protects us.
+patch('no donation prompt in the preview',
+  "return SUPPORT_LINK_READY && !state.supportOptOut",
+  "return !DEMO_MODE && SUPPORT_LINK_READY && !state.supportOptOut");
 
 patch('settings storage subtitle',
   "'Profiles, plans, home screen, units, and app data \\u2014 all stored on this device.'",
@@ -455,9 +533,23 @@ assertAbsent('cdn.jsdelivr.net', 'the demo must make no external requests: a han
 // would surface the beta's data -- on a shared origin, somebody else's data -- to a visitor. The
 // app itself never uses these qualified forms (0 occurrences), so requiring zero is exact, not
 // approximate, and falsify/mutants-demo.sh mutant 2 is what keeps this honest.
-for (const form of ['window.localStorage', 'globalThis.localStorage', 'self.localStorage',
-                    'window.sessionStorage', 'globalThis.sessionStorage', 'self.sessionStorage']) {
-  assertAbsent(form, 'the demo must not be able to reach the real storage, for reads either');
+// ENUMERATING THE FORMS WAS NOT ENOUGH. Audit round 4 wrote a mutant that read through
+// `top.localStorage` and it SURVIVED all 72 checks, because the list here named only window/
+// globalThis/self. `top`, `parent`, `frames`, `document.defaultView`, the bracket forms and
+// getOwnPropertyDescriptor were all unlisted. A list of the ways you thought of is not a guard; the
+// SHAPE is "any qualified reference to a storage object at all", and the app's own code uses none,
+// so requiring zero of the shape is still exact rather than approximate.
+{
+  const qualified = [...out.matchAll(
+    /(?:window|globalThis|self|top|parent|frames|opener|document\s*\.\s*defaultView)\s*(?:\.\s*(?:localStorage|sessionStorage)\b|\[\s*['"`](?:localStorage|sessionStorage)['"`]\s*\])/g
+  )].map(m => m[0].replace(/\s+/g, ''));
+  if (qualified.length) {
+    throw new Error('the demo can reach the real storage through: ' + [...new Set(qualified)].join(', ')
+      + ' -- the shim only shadows the BARE names, so a qualified reference bypasses it');
+  }
+  if (/getOwnPropertyDescriptor\s*\(\s*(?:Window\.prototype|window)/.test(out)) {
+    throw new Error('the demo reads a storage property descriptor off Window -- that bypasses the shim');
+  }
 }
 if (!out.includes('const sessionStorage = {')) throw new Error('the sessionStorage shim is missing from the output');
 // ALL THREE notification doors, asserted at build time. D11 added the third gate and no check
