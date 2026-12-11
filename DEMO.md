@@ -95,11 +95,37 @@ Every patch in the generator asserts **exactly one** anchor match, so when the a
 **fails loudly** rather than quietly producing a half-patched demo. That is the point of generating
 it instead of copying it: the thing shown to strangers cannot drift from the app being tested.
 
+## A decision that was made in passing, and should not have been
+
+**The app's guided tour is switched off for visitors** — the sample seeds `tourDone: true`, so a
+visitor lands on a populated Home with no orientation at all.
+
+The requirement was that the welcome guide must not ask for real details. This build satisfied it by
+removing the guide outright, which is defensible — a tour highlighting controls over somebody else's
+seeded data can confuse more than it helps — but **it was never recorded, proposed or chosen.** The
+PM found it by reading the generator. It is the single most load-bearing fact about a stranger's
+first ten seconds holding the phone, and it was inherited rather than decided.
+
+Written down here so it can be reversed in one line (`tourDone: false` in the seeded prefs) if
+Aaron wants visitors walked through it instead.
+
 ## Taking it down after the gala
 
-    git rm -r demo/ && git commit && git push
+    git rm -r demo/ tools/build-demo.mjs test/demo-isolation.mjs \
+             falsify/mutants-demo.sh falsify/sweep-demo.py DEMO.md
+    # then remove these three references, or the gate will fail looking for files that are gone:
+    #   release_check.sh   -- 'test/demo-isolation.mjs' in the suite loop, and 'demo
+    #                         tools/build-demo.mjs' in RULE5_PATHS
+    #   test/v75-no-other-patient.mjs -- 'demo/index.html' in SHIPPED, and section 1b
+    git commit && git push
 
-Nothing else is affected. The beta does not know the demo exists.
+Nothing else is affected. The beta does not know the demo exists, and `index.html`, `sw.js` and
+`manifest.webmanifest` were never touched by any of this — verified, not assumed:
+`git diff --name-only 4dc4a70..HEAD -- index.html sw.js manifest.webmanifest` is empty.
+
+**Removing only `demo/` is not enough**, which is exactly the sort of thing nobody reconstructs from
+commit history six months later: the suite and the two ratchet entries would then fail looking for a
+file that no longer exists. The list above is the whole teardown.
 
 
 ## What the independent audit found
@@ -115,7 +141,7 @@ It also found four defects **in the guards rather than in the artifact**, all no
 | | What was wrong |
 |---|---|
 | F1 | The suite's only check on the write path under interaction was **vacuous**. Tapping "8 mg" raises a gap sheet whose button reads "Log 8 mg now" — the label loop matched that, `break`-ed, and never reached the `Confirm` behind it. So it compared two snapshots either side of a no-op. It now clicks through to completion and requires the demo's own entry count to move. |
-| F2 | `test/v75-no-other-patient.mjs` — the product-neutrality ratchet `release_check.sh` runs so a release cannot skip Rule 0 — did not list `demo/index.html`. The most exposed file in the repo, the only one handed to a stranger in person, was outside the guard. Added, and falsified by planting the owner's name and watching it go red. *(The auditor predicted adding it would fail the "no hardcoded dose" check because the sample has doses. Tested: it does not — that regex cannot cross a comma — so no allowance was needed.)* |
+| F2 | `test/v75-no-other-patient.mjs` — the product-neutrality ratchet `release_check.sh` runs so a release cannot skip Rule 0 — did not list `demo/index.html`. The most exposed file in the repo, the only one handed to a stranger in person, was outside the guard. Added, and falsified by planting the owner's name and watching it go red. *(The auditor predicted adding it would fail the "no hardcoded dose" check because the sample has doses. It does not — but **not because the sample passed inspection**. That regex needs a drug name from a six-name list, then 3–5 digits, then mg/ml, with no comma or newline between, so it never looked at the sample's doses at all. The real guard is the parsed check below.)* |
 | F3 | Check 4.10 could not fail: half of it was `'' === ''`, and the other half searched the page source for `-demo`, which the seed's own key prefix `chemowell-app-p-demo1-` already contains. It now reads the version off the screen. |
 | F4 | A visitor could be prompted for, and grant, **notification permission** — which is per-origin and persists after the tab closes. Both the request and the send are now gated off. |
 

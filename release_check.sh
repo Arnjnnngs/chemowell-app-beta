@@ -979,7 +979,7 @@ fi
 #     with care-tracker; the preview shadows localStorage and sessionStorage with in-memory Maps.
 #     This seeds real beta data on the origin first and requires it byte-identical afterwards, and
 #     asserts the read side too -- a shim that fell back to real storage on an unseeded key would
-#     surface somebody else's data to a visitor. 38 checks, ~50s.
+#     surface somebody else's data to a visitor. 50 checks, ~2m.
 #   v92-text-collisions -- asks whether two pieces of text IN NORMAL FLOW land on each other,
 #     which overflow-scan cannot see: it compares each element against its own box, one at a
 #     time, and reported the app-v92 defect as "over by 5px" when what was on the screen was
