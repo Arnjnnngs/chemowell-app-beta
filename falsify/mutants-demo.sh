@@ -95,9 +95,9 @@ r = "async function retryNotifPermission() {\n  if (false) return;"
 # button now replays the DEMO tour, which is safe, so the old anchor matched nothing and the sweep
 # correctly reported DID NOT APPLY. Re-aimed at the class that is still live -- somebody edits the
 # tour and loses a step, so the guide silently skips part of the app. 4f.11 pins the count.
-MUTANT_DESC_21="a demo tour step is lost, so the guide skips part of the app"
-p = "  { target: 'nav-symptoms', title: 'Symptoms',\n    text: 'Symptoms like nausea, pain or fever are logged here, so there is a clear record to show the care team rather than trying to remember.',\n    next: 'Next', navTarget: 'symptoms' },\n"
-r = ""
+MUTANT_DESC_21="the demo tour gains a step nobody counted, so the guide and its own count disagree"
+p = "const TOUR_STEPS = DEMO_MODE ? ["
+r = "const TOUR_STEPS = DEMO_MODE ? [\n  { target: null, title: 'An extra step', text: 'An extra step that nothing counted.', next: 'Next' },"
 
 MUTANT_DESC_22="Settings claims the visitor's data is kept on their device"
 p = "'Preview only \\u2014 nothing here is stored. Everything resets when you reload.'"
