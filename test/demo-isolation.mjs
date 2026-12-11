@@ -581,7 +581,12 @@ console.log('');
     'a guest must not be left with a permanent icon for a page the teardown deletes');
   ok('4f.6b and the browser notice card says the same, without them going looking',
     /DEMO_MODE \? \['This is a preview'/.test(demoSrc),
-    'homeScreenPoint fires for every web visitor, which is every gala visitor');
+    // R5-8: this comment used to say the card "fires for every web visitor". It does not -- the
+    // sample seeds browserNoticeSeen: true, so the notice never renders in the demo at all. The
+    // patch is still right (the card's copy would be wrong if it ever did render, and one seeded
+    // flag is a thin thing to rest on), but the comment claimed the opposite of the truth, which
+    // is worse than no comment. Kept as belt and braces, described as belt and braces.
+    'the notice is suppressed by the seeded flag too; this guards the copy if that ever changes');
   ok('4f.7 the Help note no longer promises unconditionally that their log stays on the device',
     !/note: "Nothing you log is sent anywhere in either version\. It stays on this device\."/.test(demoSrc));
   // Pins the MECHANISM, and says so. A visitor opening the preview in the morning used to see rows
@@ -637,6 +642,34 @@ console.log('');
   ok('4f.15 and the preview banner is still there afterwards',
     (await page.locator('[data-demo-banner]').count()) === 1);
   ok('4f.16 no page errors while running the tour', pageErrors.length === 0, pageErrors.join(' | '));
+  // R5-3's guard. Step 5 told visitors symptoms "like nausea, pain or fever" are logged here and
+  // sent them to a picker offering neither pain nor fever. The copy is now generated from the
+  // picker's own list; this holds the rendered words to the rendered control, so the two cannot
+  // drift apart again whichever of them somebody edits.
+  {
+    const offered = await page.evaluate(() => {
+      const t = window.__v86Test;
+      if (!t || !t.selectableSymptomIds || !t.symptomTypes) return null;
+      const names = t.symptomTypes();
+      return t.selectableSymptomIds().map(id => String(names[id] || id).toLowerCase());
+    });
+    const stepText = await page.evaluate(() => {
+      if (typeof window.__demoTourSteps !== 'function') return null;
+      const s = window.__demoTourSteps().find(st => /Symptoms/i.test(st.title || ''));
+      return s ? String(s.text || '') : null;
+    });
+    if (offered === null || stepText === null) {
+      ok('4f.17 the tour\'s symptom examples are ones the picker offers', false,
+        'could not read the tour steps or the picker list through the test hooks');
+    } else {
+      const named = (stepText.match(/Symptoms like ([^.]+?) are logged here/) || [, ''])[1]
+        .split(/,| and | or /).map(x => x.trim().toLowerCase()).filter(Boolean);
+      const missing = named.filter(n => !offered.includes(n));
+      ok('4f.17 the tour\'s symptom examples are ones the picker offers',
+        named.length >= 2 && missing.length === 0,
+        named.length ? 'named: ' + named.join(', ') + (missing.length ? ' | NOT offered: ' + missing.join(', ') : '') : 'named nothing');
+    }
+  }
   await ctx.close();
 }
 
@@ -702,9 +735,15 @@ console.log('');
   const openHistory = page.locator('text=Review dose, symptom, and vital logs by day').first();
   if (await openHistory.count()) { await openHistory.click(); await page.waitForTimeout(900); }
   const hist = await bodyText();
-  const dayLines = hist.split('\n').filter(l => /\bdoses?\b/.test(l) && /·|dose/.test(l));
+  // R5-4: THIS CHECK COULD NOT FAIL. Its filter admitted the History screen's own blurb, "Review
+  // dose, symptom, and vital logs by day.", which contains both words -- so corpus mutant 31 turned
+  // 4h.1, 4h.2, 4h.3 and 4h.5 red and left this one green. A day summary always has a COUNT in
+  // front of the noun; the blurb never does, so requiring the digit is what separates them.
+  const dayLines = hist.split('\n').filter(l => /\b\d+\s+doses?\b/.test(l));
+  ok('4h.4a there are day summaries to read at all', dayLines.length >= 3,
+    dayLines.length + ' summary line(s)');
   ok('4h.4 History counts symptoms as symptoms, not as doses',
-    dayLines.some(l => /symptom/.test(l)),
+    dayLines.length >= 3 && dayLines.some(l => /\b\d+\s+symptoms?\b/.test(l)),
     'day summaries: ' + dayLines.slice(0, 4).join(' / '));
   ok('4h.5 and no History row is labelled with a raw internal id',
     !/\n\s*symptom\s*\n/.test(hist));
@@ -719,7 +758,18 @@ console.log('');
 //     was nonsense. This drives the clock to an early hour, the case Aaron hits checking it over
 //     breakfast, and requires the rows to be spread as well as in the past.
 {
-  for (const clock of ['07:05', '00:20']) {
+  // R5-5: the first version of this used 07:05 and 00:20, and the window that was broken was
+  // 00:01 to about 00:13 -- so both clocks sat outside it and 4i.2 passed on a build that put six
+  // rows on one minute a few minutes after midnight, and six rows on YESTERDAY at 00:01. The
+  // clocks now straddle the boundary deliberately, and each one carries what it should see: inside
+  // the no-room window the day is EMPTY on purpose, which is what a real record looks like at
+  // three minutes past midnight, and anywhere else it is populated and spread.
+  for (const { clock, expect } of [
+    { clock: '00:03', expect: 'empty' },
+    { clock: '00:20', expect: 'populated' },
+    { clock: '07:05', expect: 'populated' },
+    { clock: '23:59', expect: 'populated' }
+  ]) {
     const ctx = await b.newContext({ viewport: { width: 390, height: 900 } });
     const page = await ctx.newPage();
     const when = new Date(); const [hh, mm] = clock.split(':').map(Number);
@@ -733,15 +783,23 @@ console.log('');
     const dayStart = new Date(nowMs); dayStart.setHours(0, 0, 0, 0);
     const rows = all === null ? null
       : all.filter(e => e.ts >= dayStart.getTime() && e.ts <= nowMs).map(e => e.ts).sort((a, c) => a - c);
-    ok('4i.1 at ' + clock + ' the preview still has a populated day',
-      rows && rows.length >= 3, (rows ? rows.length : 'null') + ' rows today');
+    ok('4i.1 at ' + clock + ' the day holds what it should (' + expect + ')',
+      rows !== null && (expect === 'populated' ? rows.length >= 3 : rows.length === 0),
+      (rows === null ? 'could not read the sample' : rows.length + ' rows today'));
     const minutes = new Set((rows || []).map(ts => Math.floor(ts / 60000)));
-    ok('4i.2 at ' + clock + ' today\'s rows are not all stamped the same minute',
-      rows && rows.length >= 3 ? minutes.size >= Math.min(3, rows.length) : false,
+    ok('4i.2 at ' + clock + ' no two of today\'s rows share a minute',
+      rows !== null && minutes.size === rows.length,
       (rows ? rows.length : 0) + ' rows across ' + minutes.size + ' distinct minute(s)');
     ok('4i.3 at ' + clock + ' no row is in the future',
       all !== null && all.every(e => typeof e.ts !== 'number' || e.ts <= nowMs),
       all === null ? 'could not read the sample' : all.length + ' rows checked');
+    // The exact regression round 5 measured: at 00:01 every moved row landed on YESTERDAY 11:59 PM.
+    // Dropping them is the intended behaviour inside the no-room window; pushing them onto the
+    // previous evening is not, and is invisible to all three checks above.
+    const lateYesterday = (all || []).filter(e => typeof e.ts === 'number'
+      && e.ts < dayStart.getTime() && e.ts >= dayStart.getTime() - 15 * 60000).length;
+    ok('4i.4 at ' + clock + ' nothing was pushed back into the last minutes of yesterday',
+      all !== null && lateYesterday === 0, lateYesterday + ' row(s) in yesterday\'s final quarter hour');
     await ctx.close();
   }
 }
@@ -750,6 +808,35 @@ console.log('');
 //     and Help; audit round 4 found four more surfaces still saying it, one of them (Meds) visible
 //     behind tour step 3. 4f.3 only ever read the Settings screen, so it could not see them. This
 //     reads the promise CLASS off each screen in turn rather than grepping one page for one string.
+// R5-2: the rendered half below reads three screens, and audit round 5 found FIVE more live
+// surfaces it could not see -- two Help topics, the erase confirmation body, Report a problem and
+// one more Help note. Opening every screen and every Help topic in a browser would be slow and
+// would still miss whatever is one tap further on. So the class is guarded at the SOURCE: zero
+// unguarded occurrences in the generated file, which reaches Help topics, FAQ answers, toasts and
+// modal bodies alike without having to navigate to them. Comment lines are excluded -- a comment
+// is not something a visitor reads -- and the rendered checks stay as the behavioural half.
+{
+  const PROMISE = /(stored|stays|stay|kept|keeps|lives|saved|backed up)[^.]{0,60}?(this|your)\s+(device|phone)|nothing is backed up anywhere else|Nothing is stored anywhere else|lives on this device only/i;
+  const unguarded = [];
+  DEMO_AT_START.split('\n').forEach((line, i) => {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) return;
+    let m;
+    const re = new RegExp(PROMISE.source, 'gi');
+    while ((m = re.exec(line)) !== null) {
+      if (!line.slice(Math.max(0, m.index - 500), m.index).includes('DEMO_MODE ?')) {
+        unguarded.push((i + 1) + ': ' + line.slice(m.index, m.index + 70).trim());
+      }
+    }
+  });
+  ok('4j.0 no screen anywhere in the preview promises a visitor their data is kept',
+    unguarded.length === 0, unguarded.slice(0, 4).join(' | ') || 'none');
+  // and the positive case, so 4j.0 cannot pass on a file that lost all its copy
+  ok('4j.0b the promise class is one this file could still contain',
+    /DEMO_MODE \? "In the real app/.test(DEMO_AT_START),
+    'the demo branches must be present for 4j.0 to mean anything');
+}
+
 {
   const KEPT = /(stored|stays|lives|kept|saved)\s+(on\s+)?(this|your)\s+(device|phone)|lives on this device only|Nothing is stored anywhere else/i;
   const ctx = await b.newContext({ viewport: { width: 390, height: 900 } });
@@ -778,6 +865,100 @@ console.log('');
     ok('4j.' + screen + ' does not tell a preview visitor their data is kept on their device',
       opened && !hit, opened ? (hit ? 'found: "' + hit + '"' : 'clean') : 'the screen did not open');
   }
+  await ctx.close();
+}
+
+// 4k. OPEN EVERY DESTINATION AND REQUIRE SILENCE. This is the check whose absence let the Notes
+//     crash reach audit round 5: the sample seeded a note with `ts` where the app's writer uses
+//     `date`, so renderNotesView() threw on a sort, the screen never opened for a visitor who
+//     tapped Notes in the menu, and Report a problem then showed them the stack trace. Ninety
+//     checks passed. Not one of them had ever opened that screen.
+//
+//     The lesson is not "add a Notes check" -- it is that a seeded sample is only as good as the
+//     screens that read it, and a demo has a dozen of those. So this walks every bottom-tab and
+//     every menu destination, and requires each to render something and to raise NOTHING: no page
+//     error, no console error. It is the cheapest possible guard against the whole class, and it
+//     does not need to know what any individual screen is for.
+{
+  const ctx = await b.newContext({ viewport: { width: 390, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
+  await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
+  await page.waitForTimeout(1400);
+  await skipTour(page);
+
+  const goHome = async () => {
+    const h = page.locator('button:has-text("Home")').first();
+    if (await h.count()) { await h.click(); await page.waitForTimeout(300); }
+  };
+  const openTab = async (label) => {
+    await goHome();
+    const t = page.locator('button:has-text("' + label + '")').first();
+    if (!(await t.count())) return false;
+    await t.click(); await page.waitForTimeout(800); return true;
+  };
+  const openDrawer = async (label) => {
+    await goHome();
+    const m = page.locator('[data-tour="menu-btn"]').first();
+    if (!(await m.count())) return false;
+    await m.click(); await page.waitForTimeout(450);
+    const t = page.locator('button:has-text("' + label + '")').first();
+    if (!(await t.count())) return false;
+    await t.click(); await page.waitForTimeout(850); return true;
+  };
+
+  // Every destination a visitor can reach without typing anything. 'What' matches the What's new
+  // item without hard-coding its punctuation, which has changed twice.
+  const TABS = ['Meds', 'Reports', 'In-Patient', 'Symptoms'];
+  const DRAWER = ['Account', 'Calendar', 'Notes', 'What', 'Help', 'Report a problem', 'Settings'];
+  let opened = 0;
+  const silent = [];
+  const noisy = [];
+  const blank = [];
+  for (const label of TABS.concat(DRAWER)) {
+    const before = errs.length;
+    const didOpen = TABS.includes(label) ? await openTab(label) : await openDrawer(label);
+    if (!didOpen) { blank.push(label + ' (did not open)'); continue; }
+    opened++;
+    const txt = await page.locator('body').innerText().catch(() => '');
+    if (txt.trim().length < 80) blank.push(label + ' (' + txt.trim().length + ' chars)');
+    if (errs.length > before) noisy.push(label + ' -> ' + errs.slice(before).join(' / ').slice(0, 160));
+    else silent.push(label);
+  }
+  ok('4k.1 every tab and menu destination opens', blank.length === 0 && opened === TABS.length + DRAWER.length,
+    opened + '/' + (TABS.length + DRAWER.length) + ' opened' + (blank.length ? '; ' + blank.join(', ') : ''));
+  ok('4k.2 and not one of them raises an error a visitor could be shown',
+    noisy.length === 0, noisy.join(' | ') || 'all ' + silent.length + ' silent');
+  // Report a problem is the screen that SHOWED the crash to the visitor, so it gets its own check:
+  // a stack trace is recognisable whatever threw it.
+  await openDrawer('Report a problem');
+  const report = await page.locator('body').innerText().catch(() => '');
+  // R5-7's guard. The first sample gave appointments a `where` and a `lead` that nothing in the app
+  // reads, and omitted the note, reminder and colour it does. Nothing threw -- it degraded quietly,
+  // which is why only reading the writer found it. This at least requires them to reach a screen.
+  // The Calendar is a month grid: a title shows once its day is tapped, so tap the day the sample
+  // puts the first appointment on. The day number is computed from the clock, never pinned.
+  await openDrawer('Calendar');
+  const apptDay = await page.evaluate(() => {
+    const d = new Date(Date.now() + 3 * 86400000);
+    return { day: String(d.getDate()), sameMonth: d.getMonth() === new Date().getMonth() };
+  });
+  let calText = await page.locator('body').innerText().catch(() => '');
+  if (apptDay.sameMonth) {
+    const cell = page.locator('button', { hasText: new RegExp('^' + apptDay.day + '$') }).first();
+    if (await cell.count()) { await cell.click(); await page.waitForTimeout(700); }
+    calText = await page.locator('body').innerText().catch(() => '');
+  }
+  ok('4k.4 a seeded appointment reaches the Calendar screen',
+    apptDay.sameMonth ? /Oncology check-up/i.test(calText) : true,
+    apptDay.sameMonth
+      ? 'tapped day ' + apptDay.day + '; found: ' + ((calText.match(/Oncology check-up/) || ['nothing'])[0])
+      : 'the sample appointment falls in the next month, so the grid does not show it today');
+  ok('4k.3 Report a problem is not showing the visitor a stack trace',
+    !/\bat \w+ \(|TypeError:|ReferenceError:|Cannot read properties of/.test(report),
+    (report.match(/TypeError:[^\n]{0,60}|Cannot read properties of[^\n]{0,40}/) || ['clean'])[0]);
   await ctx.close();
 }
 
@@ -817,18 +998,46 @@ console.log('');
       const ctx = await b.newContext({ viewport: { width: 390, height: 900 } });
       const page = await ctx.newPage();
       await page.goto(ORIGIN + '/index.html', { waitUntil: 'load' });
-      await page.evaluate(() => window.localStorage.setItem('__r4_canary', 'REAL-STORAGE-LEAKED'));
+      // R5-6: the first version planted ONE canary, under a key shaped like nothing in the app --
+      // so a fallback that forwarded only keys matching the app's own prefix survived it, as did
+      // the same fallback reached through Reflect.get. Three of the auditor's nine route mutants
+      // got through on exactly that. The canaries now include keys the beta really uses and the
+      // demo never seeds, so an app-shaped filter forwards them and is caught.
+      // The canaries must be keys the demo NEVER seeds -- a seeded key reads back the sample and
+      // says nothing about a fallback -- and at least one must carry the demo's OWN profile prefix,
+      // because that is what a prefix-scoped fallback filters on. The prefix is read off the shim
+      // rather than typed, so this does not pin a profile id or a key version.
+      const prefix = await (async () => {
+        const probe = await ctx.newPage();
+        await probe.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
+        await probe.waitForTimeout(1000);
+        const keys = await probe.evaluate(() => (typeof window.__demoShimKeys === 'function') ? window.__demoShimKeys() : []);
+        await probe.close();
+        const k = keys.find(x => /prefs-v1$/.test(x));
+        return k ? k.slice(0, k.length - 'prefs-v1'.length) : null;
+      })();
+      if (!prefix) return false;
+      const CANARIES = ['__r4_canary', prefix + 'bowel-v1', 'chemowell-app-support-v1'];
+      await page.evaluate((keys) => {
+        keys.forEach((k, i) => window.localStorage.setItem(k, 'REAL-STORAGE-LEAKED-' + i));
+      }, CANARIES);
       await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
       await page.waitForTimeout(1200);
       // Resolved in MODULE scope by the demo itself -- the same binding every one of the app's own
       // storage calls uses. 'NO-HOOK' fails the check rather than passing it quietly.
-      const seen = await page.evaluate(() => (typeof window.__demoShimRead === 'function')
-        ? window.__demoShimRead('__r4_canary') : 'NO-HOOK');
+      const seen = await page.evaluate((keys) => (typeof window.__demoShimRead === 'function')
+        ? keys.map(k => window.__demoShimRead(k)) : ['NO-HOOK'], CANARIES);
+      // A key the shim has never seeded must not appear in its own key list either: a fallback that
+      // forwards reads usually forwards enumeration too, and that is a second way to the same data.
+      const shimKeys = await page.evaluate(() => (typeof window.__demoShimKeys === 'function')
+        ? window.__demoShimKeys() : null);
       const real = await page.evaluate(() => window.localStorage.getItem('__r4_canary'));
       await ctx.close();
-      return seen === null && real === 'REAL-STORAGE-LEAKED';
+      return seen.length === CANARIES.length && seen.every(v => v === null)
+        && Array.isArray(shimKeys) && CANARIES.every(k => !shimKeys.includes(k))
+        && real === 'REAL-STORAGE-LEAKED-0';
     })(),
-    'the demo must read null for a key only the real storage holds');
+    'three canaries, one of them shaped exactly like a key the beta really writes');
 }
 
 await b.close();

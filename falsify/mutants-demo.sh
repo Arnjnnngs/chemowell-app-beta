@@ -170,3 +170,42 @@ r = "function notifPermissionStatusBlock() {\n  if (false) return"
 MUTANT_DESC_34="the Account screen promises a visitor their data lives on their device"
 p = ", DEMO_MODE ? 'Plan, patient profiles, and data export. Nothing in this preview is stored"
 r = ", false ? 'Plan, patient profiles, and data export. Nothing in this preview is stored"
+
+# ---------------------------------------------------------------------------------------------
+# Mutants 35-40: one per guard audit round 5 made necessary. 36 and 37 are two of the three routes
+# that survived the first version of 5.5.
+# ---------------------------------------------------------------------------------------------
+
+# R5-1, the BLOCK. A note keyed by timestamp instead of date: renderNotesView() sorts on
+# date.localeCompare and throws, the screen never opens, and Report a problem shows the visitor the
+# stack trace. Ninety checks passed this; 4k is what catches it.
+MUTANT_DESC_35="a seeded note is keyed by timestamp again, so the Notes screen throws"
+p = "{ id: 'demo-n1', date: dayKey(-2)"
+r = "{ id: 'demo-n1', ts: now - 2 * DAY"
+
+# SURVIVOR 1 of the auditor's nine route mutants. A fallback that forwards only app-shaped keys
+# walked past the single canary the first 5.5 planted, because that canary was shaped like nothing
+# in the app. The canaries now include one carrying the demo's own profile prefix.
+MUTANT_DESC_36="the shim forwards app-shaped keys to real storage, which the single canary missed"
+p = "  getItem: (k) => (__demoMem.has(String(k)) ? __demoMem.get(String(k)) : null),"
+r = "  getItem: (k) => (__demoMem.has(String(k)) ? __demoMem.get(String(k)) : (String(k).indexOf('chemowell-app-') === 0 ? window.localStorage.getItem(String(k)) : null)),"
+
+# SURVIVOR 2: the same leak reached by a route no string list would have named.
+MUTANT_DESC_37="the same fallback reached through Reflect.get instead of a property access"
+p = "  getItem: (k) => (__demoMem.has(String(k)) ? __demoMem.get(String(k)) : null),"
+r = "  getItem: (k) => (__demoMem.has(String(k)) ? __demoMem.get(String(k)) : (String(k).indexOf('chemowell-app-') === 0 ? Reflect.get(window, 'localStorage').getItem(String(k)) : null)),"
+
+# R5-3. The copy drifts back to naming two symptoms the picker does not offer.
+MUTANT_DESC_38="the tour names symptoms the picker does not offer"
+p = "'Symptoms like ' + SELECTABLE_SYMPTOM_IDS.slice(0, 3)"
+r = "'Symptoms like nausea, pain or fever' + [].slice.call([]).slice(0, 3)"
+
+# R5-2. One of the twelve promise surfaces goes back to telling a stranger their data is kept.
+MUTANT_DESC_39="a Help topic promises the visitor their data stays on their device"
+p = "(DEMO_MODE ? \"No. In the real app everything you enter stays on your own device"
+r = "(false ? \"No. In the real app everything you enter stays on your own device"
+
+# R5-7. An appointment loses the field the app reads, the way the first sample did.
+MUTANT_DESC_40="a seeded appointment uses a field name the app does not read"
+p = "{ id: 'demo-a1', title: 'Oncology check-up'"
+r = "{ id: 'demo-a1', name: 'Oncology check-up'"

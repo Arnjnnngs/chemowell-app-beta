@@ -17,6 +17,8 @@
 // Run: node tools/build-demo.mjs
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 
 const SRC = path.join(process.cwd(), 'index.html');
 const OUT_DIR = path.join(process.cwd(), 'demo');
@@ -99,6 +101,11 @@ const sessionStorage = {
 // could not already read -- the in-memory sample is on the screen in front of them.
 window.__demoShimRead = (k) => localStorage.getItem(k);
 window.__demoShimKeys = () => [...__demoMem.keys()];
+// The tour's own step table, so a check can hold the rendered words to the rendered control rather
+// than re-deriving either (R5-3: step 5 named two symptoms the picker does not offer). Declared
+// here and reading TOUR_STEPS, which is defined further down the same module -- fine, because
+// nothing calls this until the module has finished evaluating.
+window.__demoTourSteps = () => TOUR_STEPS.map((s) => ({ title: s.title, text: s.text }));
 
 // ---- the sample this preview opens with --------------------------------------------------------
 // Generic, obviously-fake, and demo-prefixed on every id. The app still carries id-keyed branches
@@ -211,22 +218,60 @@ window.__demoShimKeys = () => [...__demoMem.keys()];
     if (late.length) {
       const dayStart = new Date(now); dayStart.setHours(0, 0, 0, 0);
       const hi = now - 90000;
-      const lo = Math.min(Math.max(dayStart.getTime() + 300000, hi - late.length * 660000), hi - 1000 * late.length);
-      late.forEach((e, i) => { e.ts = Math.round(lo + ((hi - lo) * (i + 1)) / (late.length + 1)); });
+      const floor = dayStart.getTime() + 300000;
+      // THE THIRD ATTEMPT AT THIS, and the previous two failed in the same place: the first dropped
+      // the rows, the second stamped them all alike, and the spread that replaced it had a lower
+      // bound that did not do what its comment claimed. Audit round 5 measured it just after
+      // midnight: at 00:01 all six rows landed on YESTERDAY 11:59 PM, and from 00:03 to 00:07 all
+      // six sat on a single minute -- round 4's screen exactly, reintroduced either side of
+      // midnight. The arithmetic reason is simple: hi is 90 seconds before now, so before about
+      // 00:06 there is no room left in the day at all, and squeezing six rows into what remains
+      // either collapses them or pushes them onto yesterday.
+      //
+      // So ask first whether the day HAS room -- 90 seconds per row, which guarantees that no two
+      // rows can land in the same minute -- and if it does not, drop the rows rather than force
+      // them. An empty "today" at five past midnight is not a defect; it is what a real record
+      // looks like at five past midnight. At an evening gala nothing is moved at all.
+      if (hi - floor >= late.length * 90000) {
+        const lo = Math.max(floor, hi - late.length * 660000);
+        late.forEach((e, i) => { e.ts = Math.round(lo + ((hi - lo) * (i + 1)) / (late.length + 1)); });
+      } else {
+        const drop = new Set(late);
+        for (let i = entries.length - 1; i >= 0; i--) if (drop.has(entries[i])) entries.splice(i, 1);
+      }
     }
   }
   entries.sort((a, b) => a.ts - b.ts);
   put(P + 'entries-v1', entries);
 
+  // Same comparison as the notes above. confirmApptModal() writes { title, note, reminder, ts,
+  // color, reminded }; the first sample invented lead and where, which nothing in the app reads, and
+  // omitted note, reminder and color, which it does. Nothing crashed -- it degraded quietly, which
+  // is why only reading the writer finds it. 'coral' is DEFAULT_APPT_COLOR.
   put(P + 'appts-v1', [
-    { id: 'demo-a1', title: 'Oncology check-up', ts: at(3, 10, 30), reminded: false, lead: 60,
-      where: 'Clinic, 2nd floor' },
-    { id: 'demo-a2', title: 'Bloods', ts: at(9, 8, 15), reminded: false, lead: 1440 }
+    { id: 'demo-a1', title: 'Oncology check-up', note: 'Clinic, 2nd floor. Bring the symptom list.',
+      reminder: 'none', ts: at(3, 10, 30), color: 'coral', reminded: false },
+    { id: 'demo-a2', title: 'Bloods', note: '', reminder: 'none', ts: at(9, 8, 15),
+      color: 'coral', reminded: false }
   ]);
 
+  // A NOTE IS KEYED BY DATE, NOT BY TIMESTAMP, and seeding it wrong CRASHED the screen. saveNote()
+  // writes { id, date: 'YYYY-MM-DD', text, createdAt, updatedAt } and renderNotesView() sorts on
+  // b.date.localeCompare(a.date). The first sample seeded ts instead, so date was undefined, the
+  // sort threw a TypeError, the Notes screen never opened for a visitor who tapped it in the menu
+  // -- and Report a problem then showed them the stack trace, with file path and line number, under
+  // "WHAT THE APP NOTICED ON ITS OWN". Found by audit round 5 as the unswept remainder of round 4's
+  // symptom finding: the symptoms were fixed and the other seeded kinds were never compared to
+  // their writers. Hence dayKey() below, and check 4k, which opens every destination in the menu.
+  const dayKey = (d) => {
+    const t = new Date(now + d * DAY);
+    return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+  };
   put(P + 'notes-v1', [
-    { id: 'demo-n1', ts: now - 2 * DAY, text: 'Ate better today. Ask the nurse about taking the evening tablet with food.' },
-    { id: 'demo-n2', ts: now - 5 * DAY, text: 'Tiredness worst mid-afternoon. Resting after lunch helped.' }
+    { id: 'demo-n1', date: dayKey(-2), text: 'Ate better today. Ask the nurse about taking the evening tablet with food.',
+      createdAt: now - 2 * DAY, updatedAt: now - 2 * DAY },
+    { id: 'demo-n2', date: dayKey(-5), text: 'Tiredness worst mid-afternoon. Resting after lunch helped.',
+      createdAt: now - 5 * DAY, updatedAt: now - 5 * DAY }
   ]);
 })();
 // =================== END DEMO BUILD HEADER ===================
@@ -381,7 +426,7 @@ patch('stale CDN comment', `<!-- Capacitor bridge (native APK build only). On th
 //     to tap something real, and none of them can strand someone mid-guide on a borrowed phone.
 //     The app's own ten steps are kept intact for the real app, on the other side of the ternary.
 // ---------------------------------------------------------------------------
-patch('demo tour replaces the setup walkthrough', 'const TOUR_STEPS = [', "const TOUR_STEPS = DEMO_MODE ? [\n  { target: null, title: 'A quick look around',\n    text: 'This is a preview of ChemoWell, already filled in with a made-up patient so you can see it working. Nothing you tap is saved, and it all resets when you reload \\u2014 so have a proper look.',\n    next: 'Show me' },\n  { target: 'quick-log', title: 'Logging a dose',\n    text: 'Every medication gets a card. When a dose is given you tap its button, and ChemoWell records the time, watches the gap since the last one, and warns before a daily limit is passed.',\n    next: 'Next', navTarget: 'home' },\n  { target: 'nav-meds', title: 'The Meds tab',\n    text: 'Every medication lives here with its dose, its schedule and its daily limit. In the real app this is where you would add your own \\u2014 these five belong to the sample patient.',\n    next: 'Next', navTarget: 'meds' },\n  { target: 'nav-reports', title: 'Reports',\n    text: 'The full history \\u2014 every dose, weight, temperature and symptom, day by day, with charts you can take to an appointment.',\n    next: 'Next', navTarget: 'reports' },\n  { target: 'nav-symptoms', title: 'Symptoms',\n    text: 'Symptoms like nausea, pain or fever are logged here, so there is a clear record to show the care team rather than trying to remember.',\n    next: 'Next', navTarget: 'symptoms' },\n  { target: null, title: 'That\\u2019s the tour',\n    text: 'Everything you have seen is sample data and disappears when you reload. If you would like to know when the real app is ready, tap Join the waitlist at the top of any screen.',\n    next: 'Finish' }\n] : [");
+patch('demo tour replaces the setup walkthrough', 'const TOUR_STEPS = [', "const TOUR_STEPS = DEMO_MODE ? [\n  { target: null, title: 'A quick look around',\n    text: 'This is a preview of ChemoWell, already filled in with a made-up patient so you can see it working. Nothing you tap is saved, and it all resets when you reload \\u2014 so have a proper look.',\n    next: 'Show me' },\n  { target: 'quick-log', title: 'Logging a dose',\n    text: 'Every medication gets a card. When a dose is given you tap its button, and ChemoWell records the time, watches the gap since the last one, and warns before a daily limit is passed.',\n    next: 'Next', navTarget: 'home' },\n  { target: 'nav-meds', title: 'The Meds tab',\n    text: 'Every medication lives here with its dose, its schedule and its daily limit. In the real app this is where you would add your own \\u2014 the ones here belong to the sample patient.',\n    next: 'Next', navTarget: 'meds' },\n  { target: 'nav-reports', title: 'Reports',\n    text: 'The full history \\u2014 every dose, weight, temperature, blood pressure and symptom, day by day, with charts you can take to an appointment.',\n    next: 'Next', navTarget: 'reports' },\n  { target: 'nav-symptoms', title: 'Symptoms',\n    text: 'Symptoms like ' + SELECTABLE_SYMPTOM_IDS.slice(0, 3).map(function (id) { return (SYMPTOM_TYPES[id] || id).toLowerCase(); }).join(', ') + ' are logged here, so there is a clear record to show the care team rather than trying to remember.',\n    next: 'Next', navTarget: 'symptoms' },\n  { target: null, title: 'That\\u2019s the tour',\n    text: 'Everything you have seen is sample data and disappears when you reload. If you would like to know when the real app is ready, tap Join the waitlist at the top of any screen.',\n    next: 'Finish' }\n] : [");
 
 // The tour must also actually START, which means NOT marking it done in the seeded prefs.
 // ---------------------------------------------------------------------------
@@ -507,15 +552,98 @@ patch('ios standalone meta removed',
   '<meta name="apple-mobile-web-app-capable" content="yes">',
   '<!-- apple-mobile-web-app-capable omitted in the demo build: see the manifest note above -->');
 
+
+// ---------------------------------------------------------------------------
+// patchLiteral -- replace a WHOLE string literal, found by an ASCII needle inside it
+// ---------------------------------------------------------------------------
+// Audit round 5 found five more caregiver-facing strings promising a visitor their data is kept on
+// their device, on top of the four round 4 found and the three before that. Twelve strings, patched
+// one at a time, is how a class gets missed three times over -- and the mechanical reason it kept
+// happening is that these sentences are full of em dashes and curly apostrophes, so hand-typing an
+// anchor for each one failed repeatedly in this very session. This reads the literal out of the
+// file instead: the needle is plain ASCII, the quoting and punctuation are whatever the file says.
+// It asserts the needle is unique, so a drifting string fails the BUILD rather than shipping.
+
 // ---------------------------------------------------------------------------
 // apply, asserting every anchor
 // ---------------------------------------------------------------------------
 let out = src;
+const literalPatches = [];
+const appliedLiterals = [];
+const patchLiteral = (name, needle, demoText) => literalPatches.push({ name, needle, demoText });
+
+const applyLiteralPatches = () => {
+  for (const { name, needle, demoText } of literalPatches) {
+    const first = out.indexOf(needle);
+    if (first === -1) throw new Error('patchLiteral "' + name + '": needle not found: ' + needle);
+    if (out.indexOf(needle, first + 1) !== -1) throw new Error('patchLiteral "' + name + '": needle is not unique');
+    // AN APOSTROPHE INSIDE A WORD IS NOT A QUOTE, and taking it for one is what broke the first
+    // version of this: the needle 'lost by any of this' sits in "Your data isn't lost by any of
+    // this", so scanning left for the nearest quote character stopped on the apostrophe in "isn't"
+    // and the replacement landed in the middle of the string. The demo then failed to parse at all
+    // -- a blank page, caught only because the suite could not find the banner. A quote between two
+    // letters is part of a word; a real opener has punctuation or whitespace in front of it.
+    const wordChar = (c) => !!c && /[A-Za-z]/.test(c);
+    const isQuote = (i) => (out[i] === '"') || (out[i] === "'" && !(wordChar(out[i - 1]) && wordChar(out[i + 1])));
+    let start = first;
+    while (start > 0 && !isQuote(start)) start--;
+    if (!isQuote(start)) throw new Error('patchLiteral "' + name + '": no opening quote found');
+    const q = out[start];
+    let end = first + needle.length;
+    while (end < out.length && !(out[end] === q && out[end - 1] !== '\\' && isQuote(end))) end++;
+    if (out[end] !== q) throw new Error('patchLiteral "' + name + '": unterminated literal');
+    const literal = out.slice(start, end + 1);
+    out = out.slice(0, start) + '(DEMO_MODE ? ' + JSON.stringify(demoText) + ' : ' + literal + ')' + out.slice(end + 1);
+    appliedLiterals.push(name);
+  }
+};
+
+// R5-2 / R4-4 / B2, the same class for the third time. Every one of these is read by a stranger at
+// a gala in an app whose own banner says everything resets when they reload.
+patchLiteral('faq: data private',
+  'Yes. Everything you enter stays on this device in local storage',
+  'In the real app everything you enter stays on your own device — no cloud, no account, and the app never sends your information anywhere. This preview keeps nothing at all: it resets when you reload.');
+patchLiteral('faq: profiles separate',
+  'Each profile keeps its own medications and history completely separate on this device.',
+  'In the real app each profile keeps its own medications and history, completely separate, on your own device. Nothing in this preview is kept.');
+patchLiteral('help: stored on a server',
+  'No. Everything you enter stays on this device.',
+  'No. In the real app everything you enter stays on your own device — no account, no cloud, nothing sent anywhere. This preview stores nothing at all and resets when you reload.');
+patchLiteral('help: stored on this phone only',
+  'Your medication list, your history, your notes and your appointments are stored on this phone only.',
+  'In the real app your medication list, history, notes and appointments are held on your own phone only. In this preview they are a made-up sample and are not stored.');
+patchLiteral('about: everything you log',
+  'Everything you log stays on this device ',
+  'In the real app everything you log stays on your own device — nothing is sent to the cloud. This preview keeps nothing: it resets when you reload.');
+patchLiteral('upgrade: everything you log',
+  'Everything you log stays on this device.',
+  'In the real app everything you log stays on your own device. This preview keeps nothing.');
+patchLiteral('report: saved to this phone',
+  'Saved to this phone. It stays here until you send the file',
+  'Nothing was saved — this is a preview, so the note is gone when you reload.');
+patchLiteral('report: stays on this phone',
+  'Everything here stays on this phone until you choose to send it.',
+  'This is a preview, so nothing typed here is stored or sent anywhere.');
+patchLiteral('erase: nothing is backed up',
+  'nothing is backed up anywhere else',
+  'This preview stores nothing, so there is nothing to erase — reloading the page already puts the sample back exactly as it was.');
+// Its own advice is the thing that wipes a preview, so this one is not merely over-promising.
+// Unreachable in the demo -- the shim's writes go to a Map and cannot fail -- but a failure toast
+// that talks about saving on a device is wrong copy wherever it sits, and it costs one line.
+patchLiteral('toast: could not be saved',
+  'Medication changes are active for this session but could not be saved on this device.',
+  'Medication changes are active for this session. Nothing is saved in the preview.');
+patchLiteral('help: a refresh loses nothing',
+  'lost by any of this',
+  'In the real app none of this loses your data. In this preview a refresh starts the sample over, which is what a preview is for.');
+
+
 for (const p of patches) {
   const count = out.split(p.find).length - 1;
   if (count !== 1) throw new Error(`patch "${p.name}": expected exactly 1 match, found ${count}`);
   out = out.replace(p.find, () => p.replace);
 }
+applyLiteralPatches();
 
 // Belt and braces: the generated file must not be able to reach real storage or register a worker.
 const assertAbsent = (needle, why) => {
@@ -540,11 +668,24 @@ assertAbsent('cdn.jsdelivr.net', 'the demo must make no external requests: a han
 // SHAPE is "any qualified reference to a storage object at all", and the app's own code uses none,
 // so requiring zero of the shape is still exact rather than approximate.
 {
-  const qualified = [...out.matchAll(
-    /(?:window|globalThis|self|top|parent|frames|opener|document\s*\.\s*defaultView)\s*(?:\.\s*(?:localStorage|sessionStorage)\b|\[\s*['"`](?:localStorage|sessionStorage)['"`]\s*\])/g
-  )].map(m => m[0].replace(/\s+/g, ''));
-  if (qualified.length) {
-    throw new Error('the demo can reach the real storage through: ' + [...new Set(qualified)].join(', ')
+  // Two corrections from audit round 5. (1) OPTIONAL CHAINING was missing, so `window?.localStorage`
+  // sailed through -- confirmed: the build exited 0 and the string shipped. (2) The regex matched
+  // PROSE, so a comment that merely spelled an alias out broke the build with a message announcing
+  // a leak that did not exist. A guard that cries leak at its own documentation is a trap for
+  // whoever reads it next, so a match on a comment line is reported and skipped rather than fatal.
+  const RE = /(?:window|globalThis|self|top|parent|frames|opener|document\s*(?:\?\.|\.)\s*defaultView)\s*(?:(?:\?\.|\.)\s*(?:localStorage|sessionStorage)\b|\[\s*['"`](?:localStorage|sessionStorage)['"`]\s*\])/g;
+  const inCode = [];
+  const inProse = [];
+  out.split('\n').forEach((line, i) => {
+    const trimmed = line.trim();
+    const isComment = trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*');
+    for (const m of line.matchAll(RE)) (isComment ? inProse : inCode).push((i + 1) + ': ' + m[0].replace(/\s+/g, ''));
+  });
+  if (inProse.length) {
+    console.log('note: a comment mentions a qualified storage form (not a leak, not fatal): ' + inProse.join(' | '));
+  }
+  if (inCode.length) {
+    throw new Error('the demo can reach the real storage through: ' + [...new Set(inCode)].join(', ')
       + ' -- the shim only shadows the BARE names, so a qualified reference bypasses it');
   }
   if (/getOwnPropertyDescriptor\s*\(\s*(?:Window\.prototype|window)/.test(out)) {
@@ -600,5 +741,25 @@ if (!out.includes("'data-demo-banner'")) throw new Error('the preview banner is 
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, out, 'utf8');
 console.log('demo/index.html written from ' + APP_VERSION + ' -> ' + APP_VERSION + '-demo');
-console.log('patches applied: ' + patches.map(p => p.name).join(', '));
+// THE BUILD MUST REFUSE A FILE THAT CANNOT PARSE. A patch landing mid-literal produced a demo
+// whose single module threw "Unexpected identifier" on load -- a blank white page, which the suite
+// only noticed three checks later as a missing banner. Every patch asserts its anchor, and not one
+// of them could tell whether the RESULT was still JavaScript. This extracts the module body and
+// hands it to node --check, which is the same parser that will run it.
+{
+  const open = out.indexOf('<script type="module">');
+  const close = out.indexOf('</script>', open);
+  if (open === -1 || close === -1) throw new Error('could not find the module script to syntax-check');
+  const body = out.slice(open + '<script type="module">'.length, close);
+  const tmp = path.join(os.tmpdir(), 'demo-syntax-check-' + process.pid + '.mjs');
+  fs.writeFileSync(tmp, body);
+  const res = spawnSync(process.execPath, ['--check', tmp], { encoding: 'utf8' });
+  fs.unlinkSync(tmp);
+  if (res.status !== 0) {
+    throw new Error('the generated demo does not parse as JavaScript -- a patch landed somewhere it '
+      + 'should not have:\n' + String(res.stderr).split('\n').slice(0, 8).join('\n'));
+  }
+}
+
+console.log('patches applied: ' + patches.map(p => p.name).concat(appliedLiterals).join(', '));
 console.log('bytes: ' + out.length);

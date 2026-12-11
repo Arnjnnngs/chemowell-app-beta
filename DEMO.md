@@ -90,9 +90,9 @@ two symptoms, a treatment date, two upcoming appointments and two notes.
 ## Running it
 
     node tools/build-demo.mjs                      # regenerate demo/index.html
-    node test/demo-isolation.mjs                   # 90 checks
+    node test/demo-isolation.mjs                   # 108 checks
     node test/v75-no-other-patient.mjs             # 37 checks; the demo is in its SHIPPED list
-    for B in 1-6 7-12 13-18 19-24 25-30 31-34; do BATCH=$B python3 falsify/sweep-demo.py; done   # 34 mutants, all CAUGHT
+    for B in 1-6 7-12 13-18 19-24 25-30 31-36 37-40; do BATCH=$B python3 falsify/sweep-demo.py; done   # 40 mutants, all CAUGHT
 
 The sweep is batched because running eighteen Chromium launches in one process OOM-killed the
 worker mid-run — and a `SIGKILL` does not unwind a `finally`, so it left `demo/index.html`

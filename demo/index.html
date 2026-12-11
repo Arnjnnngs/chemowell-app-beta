@@ -136,6 +136,11 @@ const sessionStorage = {
 // could not already read -- the in-memory sample is on the screen in front of them.
 window.__demoShimRead = (k) => localStorage.getItem(k);
 window.__demoShimKeys = () => [...__demoMem.keys()];
+// The tour's own step table, so a check can hold the rendered words to the rendered control rather
+// than re-deriving either (R5-3: step 5 named two symptoms the picker does not offer). Declared
+// here and reading TOUR_STEPS, which is defined further down the same module -- fine, because
+// nothing calls this until the module has finished evaluating.
+window.__demoTourSteps = () => TOUR_STEPS.map((s) => ({ title: s.title, text: s.text }));
 
 // ---- the sample this preview opens with --------------------------------------------------------
 // Generic, obviously-fake, and demo-prefixed on every id. The app still carries id-keyed branches
@@ -248,22 +253,60 @@ window.__demoShimKeys = () => [...__demoMem.keys()];
     if (late.length) {
       const dayStart = new Date(now); dayStart.setHours(0, 0, 0, 0);
       const hi = now - 90000;
-      const lo = Math.min(Math.max(dayStart.getTime() + 300000, hi - late.length * 660000), hi - 1000 * late.length);
-      late.forEach((e, i) => { e.ts = Math.round(lo + ((hi - lo) * (i + 1)) / (late.length + 1)); });
+      const floor = dayStart.getTime() + 300000;
+      // THE THIRD ATTEMPT AT THIS, and the previous two failed in the same place: the first dropped
+      // the rows, the second stamped them all alike, and the spread that replaced it had a lower
+      // bound that did not do what its comment claimed. Audit round 5 measured it just after
+      // midnight: at 00:01 all six rows landed on YESTERDAY 11:59 PM, and from 00:03 to 00:07 all
+      // six sat on a single minute -- round 4's screen exactly, reintroduced either side of
+      // midnight. The arithmetic reason is simple: hi is 90 seconds before now, so before about
+      // 00:06 there is no room left in the day at all, and squeezing six rows into what remains
+      // either collapses them or pushes them onto yesterday.
+      //
+      // So ask first whether the day HAS room -- 90 seconds per row, which guarantees that no two
+      // rows can land in the same minute -- and if it does not, drop the rows rather than force
+      // them. An empty "today" at five past midnight is not a defect; it is what a real record
+      // looks like at five past midnight. At an evening gala nothing is moved at all.
+      if (hi - floor >= late.length * 90000) {
+        const lo = Math.max(floor, hi - late.length * 660000);
+        late.forEach((e, i) => { e.ts = Math.round(lo + ((hi - lo) * (i + 1)) / (late.length + 1)); });
+      } else {
+        const drop = new Set(late);
+        for (let i = entries.length - 1; i >= 0; i--) if (drop.has(entries[i])) entries.splice(i, 1);
+      }
     }
   }
   entries.sort((a, b) => a.ts - b.ts);
   put(P + 'entries-v1', entries);
 
+  // Same comparison as the notes above. confirmApptModal() writes { title, note, reminder, ts,
+  // color, reminded }; the first sample invented lead and where, which nothing in the app reads, and
+  // omitted note, reminder and color, which it does. Nothing crashed -- it degraded quietly, which
+  // is why only reading the writer finds it. 'coral' is DEFAULT_APPT_COLOR.
   put(P + 'appts-v1', [
-    { id: 'demo-a1', title: 'Oncology check-up', ts: at(3, 10, 30), reminded: false, lead: 60,
-      where: 'Clinic, 2nd floor' },
-    { id: 'demo-a2', title: 'Bloods', ts: at(9, 8, 15), reminded: false, lead: 1440 }
+    { id: 'demo-a1', title: 'Oncology check-up', note: 'Clinic, 2nd floor. Bring the symptom list.',
+      reminder: 'none', ts: at(3, 10, 30), color: 'coral', reminded: false },
+    { id: 'demo-a2', title: 'Bloods', note: '', reminder: 'none', ts: at(9, 8, 15),
+      color: 'coral', reminded: false }
   ]);
 
+  // A NOTE IS KEYED BY DATE, NOT BY TIMESTAMP, and seeding it wrong CRASHED the screen. saveNote()
+  // writes { id, date: 'YYYY-MM-DD', text, createdAt, updatedAt } and renderNotesView() sorts on
+  // b.date.localeCompare(a.date). The first sample seeded ts instead, so date was undefined, the
+  // sort threw a TypeError, the Notes screen never opened for a visitor who tapped it in the menu
+  // -- and Report a problem then showed them the stack trace, with file path and line number, under
+  // "WHAT THE APP NOTICED ON ITS OWN". Found by audit round 5 as the unswept remainder of round 4's
+  // symptom finding: the symptoms were fixed and the other seeded kinds were never compared to
+  // their writers. Hence dayKey() below, and check 4k, which opens every destination in the menu.
+  const dayKey = (d) => {
+    const t = new Date(now + d * DAY);
+    return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+  };
   put(P + 'notes-v1', [
-    { id: 'demo-n1', ts: now - 2 * DAY, text: 'Ate better today. Ask the nurse about taking the evening tablet with food.' },
-    { id: 'demo-n2', ts: now - 5 * DAY, text: 'Tiredness worst mid-afternoon. Resting after lunch helped.' }
+    { id: 'demo-n1', date: dayKey(-2), text: 'Ate better today. Ask the nurse about taking the evening tablet with food.',
+      createdAt: now - 2 * DAY, updatedAt: now - 2 * DAY },
+    { id: 'demo-n2', date: dayKey(-5), text: 'Tiredness worst mid-afternoon. Resting after lunch helped.',
+      createdAt: now - 5 * DAY, updatedAt: now - 5 * DAY }
   ]);
 })();
 // =================== END DEMO BUILD HEADER ===================
@@ -2242,7 +2285,7 @@ function persistMedicationConfig(meds, archivedMeds) {
     localStorage.setItem(MED_CONFIG_STORAGE_KEY, JSON.stringify({ version: MED_CONFIG_VERSION, meds, archivedMeds }));
   } catch (error) {
     console.warn('Medication configuration could not be saved:', error);
-    setToast('Medication changes are active for this session but could not be saved on this device.');
+    setToast((DEMO_MODE ? "Medication changes are active for this session. Nothing is saved in the preview." : 'Medication changes are active for this session but could not be saved on this device.'));
   }
 }
 
@@ -4622,9 +4665,9 @@ function activeSteroidMed() { return state.meds.find(m => !m.paused && STEROID_N
 // (that stays in the About & legal disclaimer below it, which this section sits right above).
 const FAQ_ITEMS = [
   { id: 'who-for', q: 'Who is ChemoWell for?', a: 'ChemoWell is for patients and their personal or family caregivers — a spouse, parent, adult child, or friend helping someone through treatment at home. It isn’t intended for doctors, nurses, or other healthcare professionals, or for use in hospitals, clinics, or any healthcare facility. It’s a personal record-keeping tool, not a medical device, and nothing you enter ever leaves this device.' },
-  { id: 'privacy', q: 'Is my data private?', a: 'Yes. Everything you enter stays on this device in local storage — there’s no cloud, no account, and the app never sends anything anywhere by itself. The one thing that leaves this phone is a \u201cLook it up\u201d link on the Meds screen, and only when you tap it: that opens MedlinePlus in your browser, which then sees which medication you looked up. If you erase this device or uninstall the app, that data is gone, so it’s worth keeping the device backed up the way you normally would.' },
+  { id: 'privacy', q: 'Is my data private?', a: (DEMO_MODE ? "In the real app everything you enter stays on your own device — no cloud, no account, and the app never sends your information anywhere. This preview keeps nothing at all: it resets when you reload." : 'Yes. Everything you enter stays on this device in local storage — there’s no cloud, no account, and the app never sends anything anywhere by itself. The one thing that leaves this phone is a \u201cLook it up\u201d link on the Meds screen, and only when you tap it: that opens MedlinePlus in your browser, which then sees which medication you looked up. If you erase this device or uninstall the app, that data is gone, so it’s worth keeping the device backed up the way you normally would.') },
   { id: 'add-med', q: 'How do I add a medication?', a: 'Open the Meds tab and tap Add. Give it a name, choose As needed (a gap timer between doses) or Scheduled (set time windows), and save — it’ll show up on Home right away.' },
-  { id: 'switch-profile', q: 'How do I switch or add a profile?', a: 'Open the menu (the three lines, top left) and tap **Account**, or go to Settings — Profiles. Each profile keeps its own medications and history completely separate on this device.' },
+  { id: 'switch-profile', q: 'How do I switch or add a profile?', a: (DEMO_MODE ? "In the real app each profile keeps its own medications and history, completely separate, on your own device. Nothing in this preview is kept." : 'Open the menu (the three lines, top left) and tap **Account**, or go to Settings — Profiles. Each profile keeps its own medications and history completely separate on this device.') },
   { id: 'caregiver-multi', q: 'I’m caring for more than one person — can I track them all?', a: 'Yes — give each person their own profile, and their medications and history stay completely separate. To add or switch, open the menu (the three lines, top left) and tap **Account**, or go to Settings — Profiles. The Free plan includes 1 profile; Plus (one-time purchase) allows up to 3; Pro allows unlimited profiles.' },
   { id: 'missed-dose', q: 'What happens if I miss a dose?', a: 'Each scheduled reminder stays open — not flagged as missed — until the next reminder for that medication that day, or until midnight if it was the last one, giving real room to log it a little late. Once that cutoff passes with nothing logged, it’s flagged missed and shows up in History, where you can mark it Took later, Skipped, or Clear it if it was logged some other way.' },
   { id: 'treatment-date', q: 'How do I set a treatment date?', a: 'On Home, under Treatment schedule, tap Pick a date. A medication set to be only available, or specifically excluded, near that date (see its editor) uses this date to know when to show or hide itself.' },
@@ -4801,14 +4844,14 @@ const HELP_TOPICS = [
   { id: "tour-replay", cat: "tour", q: "Can I go through the guided walkthrough again?", a: "Yes, any time.", steps: ["Tap the three lines in the top left, then **Settings**.", "Find **How-to guide**.", "Tap **Replay the walkthrough**.", "It starts again from the first step.", "Nothing you've already set up is changed by replaying it."], keywords: ["tour", "guide", "walkthrough", "again", "replay", "help"], related: ["tour-stuck"] },
   { id: "tour-stuck", cat: "tour", q: "The guide is waiting for me to do something and I'm stuck", a: "Some steps wait for you to tap something real, so the guide can show you where it is. The banner always says which one, and there is always a way past it.", steps: ["Read the line under **GUIDE** at the top of the banner — it says exactly what to tap, for example *Tap Add to continue*.", "If you'd rather not do it now, tap **Next** on that banner. The guide moves on, and does the step for you where it can.", "To see the full explanation first, tap **More** on the banner, then **Got it** to come back.", "To leave the guide entirely, tap **Skip guide**.", "You can restart it later from **Settings** → **Replay the walkthrough**."], keywords: ["stuck", "tour", "waiting", "can't continue", "guide"], related: ["tour-replay"] },
   { id: "tour-blocking", cat: "tour", q: "The guide banner is covering the top of the screen", a: "The banner sits at the very top while the guide is running.", steps: ["Tap **Skip guide** on the banner to close it, and restart it later from Settings if you want.", "The page underneath is fully usable while the guide is up — you can scroll and tap normally.", "On the last few steps the guide takes you to each tab automatically, so you don't have to find them."], keywords: ["covering", "banner", "blocking", "top", "menu", "hidden"], related: ["tour-replay"] },
-  { id: "priv-server", cat: "privacy", q: "Is my information stored on a server somewhere?", a: "No. Everything you enter stays on this device. There's no account, no cloud, and nothing is sent anywhere.", steps: ["There's no sign-up and no login — you may have noticed you were never asked for an email address.", "Your medication list, your history, your notes and your appointments are stored on this phone only.", "ChemoWell does not send your information to us or to anyone else. There's no tracking and no analytics. The single exception is one you choose: tapping a \u201cLook it up\u201d link on the Meds screen opens MedlinePlus in your browser, and that site sees which medication you tapped \u2014 nothing is sent unless you tap it.", "It works with no internet connection at all, which is the plainest proof of the above.", "The trade-off is real, and worth knowing: because nothing is on a server, there is no one to call who can restore it for you. Save a backup file instead — see *\"What happens if I lose my phone?\"*."], keywords: ["server", "cloud", "privacy", "data", "account", "tracking", "safe"], related: ["priv-lost-phone", "priv-who-sees"] },
+  { id: "priv-server", cat: "privacy", q: "Is my information stored on a server somewhere?", a: (DEMO_MODE ? "No. In the real app everything you enter stays on your own device — no account, no cloud, nothing sent anywhere. This preview stores nothing at all and resets when you reload." : "No. Everything you enter stays on this device. There's no account, no cloud, and nothing is sent anywhere."), steps: ["There's no sign-up and no login — you may have noticed you were never asked for an email address.", (DEMO_MODE ? "In the real app your medication list, history, notes and appointments are held on your own phone only. In this preview they are a made-up sample and are not stored." : "Your medication list, your history, your notes and your appointments are stored on this phone only."), "ChemoWell does not send your information to us or to anyone else. There's no tracking and no analytics. The single exception is one you choose: tapping a \u201cLook it up\u201d link on the Meds screen opens MedlinePlus in your browser, and that site sees which medication you tapped \u2014 nothing is sent unless you tap it.", "It works with no internet connection at all, which is the plainest proof of the above.", "The trade-off is real, and worth knowing: because nothing is on a server, there is no one to call who can restore it for you. Save a backup file instead — see *\"What happens if I lose my phone?\"*."], keywords: ["server", "cloud", "privacy", "data", "account", "tracking", "safe"], related: ["priv-lost-phone", "priv-who-sees"] },
   { id: "priv-who-sees", cat: "privacy", q: "Who can see what I put in?", a: "Only whoever can unlock this phone.", steps: ["There's no shared account and no other copy of your data.", "Nothing is visible to us, to a doctor, or to anyone else unless you export it and send it yourself.", "If other people use this phone, its own lock screen is what protects the app.", "When you export a report, that file is yours — where it goes is entirely your choice."], keywords: ["who can see", "private", "shared", "doctor", "family"], related: ["priv-server", "exp-csv"] },
   { id: "priv-lost-phone", cat: "privacy", q: "What happens if I lose my phone or the app is uninstalled?", a: "Everything comes back, if you saved a backup file. Nothing is on a server, so the copy you keep yourself is the copy that survives.", steps: ["**Do this first if the file is going anywhere but this phone** — email, Drive, a shared folder. Menu → **Settings**, scroll to **Export data**, then **Backup & restore**, and turn on **Protect the file with a password**. It is encrypted before it leaves the phone; without that, anyone who opens the file can read every entry, note and medication in it.", "Then, in that same place — menu → **Settings**, scroll to **Export data**, then **Backup & restore** — tap **Save backup file**, or **Save protected backup**, which is what the button says once the password is on. It holds the whole profile: entries, appointments, notes, the medication list and your settings.", "Your phone’s share screen opens. Send it to yourself, or put it in Drive or Files — somewhere you can reach from another phone.", "On a new phone: install ChemoWell and **set it up with any name first**. The welcome screen comes before everything else and there is no menu until it is done. Then menu → **Settings** → **Export data** → **Restore from a backup**, and pick your file.", "Do it before erasing anything, changing phones, or deleting a profile."], note: "One surprise worth knowing: when the file opens, choose **Put it in a new profile** if you want the name and settings from the backup back. Adding it to the profile you just set up keeps the name you typed a minute ago. — **Download CSV** is a different thing: a spreadsheet to read or hand to a doctor. It cannot be restored from; the backup file can. Both are free on every plan, and restoring will make room for the profile it needs even on Free. Getting your own records back is never something you pay for.", keywords: ["lost phone", "new phone", "backup", "restore", "uninstall", "gone", "transfer", "move phone", "password"], related: ["exp-csv", "priv-server"] },
   { id: "priv-delete", cat: "privacy", q: "How do I make sure my data is really gone?", a: "Menu → Account → Start over erases everything on this device.", steps: ["Export anything you want to keep first — **Download CSV**.", "Menu → **Account** → scroll to **Start over**.", "Erase, and confirm on the larger warning.", "That clears the patient name, medications, and all logged history from this device.", "To remove just one person, use Settings → Profiles → Delete instead."], keywords: ["delete", "erase", "gone", "remove data", "permanently"], related: ["set-erase-all", "pro-delete"] },
   { id: "app-old-version", cat: "app", q: "I was told something was fixed, but I still see the old version", a: "Close the app completely and open it again. That's usually all it takes.", steps: ["Swipe ChemoWell away from your recent apps so it's fully closed — not just minimised.", "Open it again.", "Check the version: menu → **Settings** → scroll to **About & legal**. The version number is on the first line.", "If it hasn't changed, make sure you have an internet connection, then close and open it once more.", "If it still hasn't changed after that, the fix may need a new install of the app rather than just a reopen — that's the case for anything involving notifications or file sharing."], note: "The app keeps a copy of itself on the phone so it works offline. That copy is refreshed when you open it with a connection.", keywords: ["old version", "not updated", "still broken", "cache", "refresh", "update"], related: ["app-version"] },
   { id: "app-version", cat: "app", q: "How do I check which version I'm on?", a: "Settings → About & legal.", steps: ["Tap the three lines in the top left, then **Settings**.", "Scroll to the bottom, to **About & legal**.", "The first line shows the version, for example *ChemoWell app-v52 (beta)*.", "The version is also at the bottom of the menu panel itself."], keywords: ["version", "which", "number", "about", "build"], related: ["app-old-version"] },
   { id: "app-offline", cat: "app", q: "Does it work without internet?", a: "Yes. Everything works offline.", steps: ["Logging, history, reports, notes and appointments all work with no connection.", "Reminders that were already set still arrive.", "Connect occasionally so the app can pick up updates, and so new reminders keep being set up ahead of time."], keywords: ["offline", "no internet", "aeroplane", "wifi", "data"], related: ["app-old-version"] },
-  { id: "app-blank", cat: "app", q: "The screen is blank or the app won't load", a: "Close it fully and open it again first.", steps: ["Swipe ChemoWell away from your recent apps, then open it again.", "If it's still blank, restart the phone and open it again.", "If you're in a browser, pull down to refresh the page.", "Your data isn't lost by any of this — it's stored on the device separately from the app screen."], keywords: ["blank", "white screen", "won't load", "crash", "stuck"], related: ["app-old-version"] },
+  { id: "app-blank", cat: "app", q: "The screen is blank or the app won't load", a: "Close it fully and open it again first.", steps: ["Swipe ChemoWell away from your recent apps, then open it again.", "If it's still blank, restart the phone and open it again.", "If you're in a browser, pull down to refresh the page.", (DEMO_MODE ? "In the real app none of this loses your data. In this preview a refresh starts the sample over, which is what a preview is for." : "Your data isn't lost by any of this — it's stored on the device separately from the app screen.")], keywords: ["blank", "white screen", "won't load", "crash", "stuck"], related: ["app-old-version"] },
   { id: "app-back-button", cat: "app", q: "The back button closes the whole app", a: "That's a known problem. Use the tabs at the bottom instead.", steps: ["To move between screens, use the bar at the bottom — Home, Meds, Reports, In-Patient, Symptoms.", "For Calendar, Notes, FAQ and Settings, use the three lines in the top left.", "Avoid the phone's back button while you're inside the app.", "If it does close the app, nothing is lost — open it again and everything is where you left it."], note: "Making the back button go up one screen instead of leaving the app is a known fix that hasn't shipped yet.", keywords: ["back button", "closes", "exits", "quits", "navigation"], related: ["app-blank"] },
   { id: "app-nothing-happens", cat: "app", q: "I tap something and nothing happens", a: "A few of these are deliberate, and the rest usually clear with a reopen.", steps: ["Some buttons ask twice on purpose — delete, clear, and undo all need a second tap to confirm. Look for wording that changed to *Delete?* or *Tap to confirm*.", "If a confirmation is showing and you don't want it, tap somewhere else or wait a few seconds and it clears itself.", "If nothing at all responds, close the app completely and open it again.", "If a particular button never works, note exactly which screen and which button — that's what makes it fixable."], keywords: ["nothing happens", "unresponsive", "button", "doesn't work", "tap"], related: ["app-blank", "app-report"] },
   { id: "app-report", cat: "app", q: "Something's wrong and it isn't in this list", a: "Write down what happened and pass it on — there's no automatic reporting in this build.", steps: ["Note which screen you were on and exactly what you tapped.", "Note what you expected and what happened instead.", "Take a screenshot if you can.", "Check your version: menu → **Settings** → **About & legal**.", "Send those four things to whoever gave you this app."], note: "An in-app \"report a problem\" button is planned but isn't built yet.", keywords: ["report", "bug", "problem", "broken", "feedback", "tell someone"], related: ["app-version"] }
@@ -5789,7 +5832,7 @@ function renderSetup() {
       h('div', { style: { fontSize: '40px', marginBottom: '10px' } }, '\u2764\uFE0F'),
       h('div', { style: { ...TYPE.display, color: '#A83D0F', marginBottom: '6px' } }, 'Welcome to ChemoWell'),
       h('div', { style: { ...TYPE.body, color: '#7C5747', marginBottom: '20px' } },
-        'A private medication and symptom tracker for people managing chemo, radiation, or another ongoing treatment \u2014 and their caregivers. Everything you log stays on this device \u2014 nothing is sent to the cloud.'),
+        (DEMO_MODE ? "In the real app everything you log stays on your own device — nothing is sent to the cloud. This preview keeps nothing: it resets when you reload." : 'A private medication and symptom tracker for people managing chemo, radiation, or another ongoing treatment \u2014 and their caregivers. Everything you log stays on this device \u2014 nothing is sent to the cloud.')),
       h('label', { style: { display: 'block', textAlign: 'left', fontSize: '12.5px', fontWeight: '700', color: '#8E6452', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px' } }, 'Patient name'),
       h('input', {
         value: setupNameDraft,
@@ -5941,13 +5984,13 @@ const TOUR_STEPS = DEMO_MODE ? [
     text: 'Every medication gets a card. When a dose is given you tap its button, and ChemoWell records the time, watches the gap since the last one, and warns before a daily limit is passed.',
     next: 'Next', navTarget: 'home' },
   { target: 'nav-meds', title: 'The Meds tab',
-    text: 'Every medication lives here with its dose, its schedule and its daily limit. In the real app this is where you would add your own \u2014 these five belong to the sample patient.',
+    text: 'Every medication lives here with its dose, its schedule and its daily limit. In the real app this is where you would add your own \u2014 the ones here belong to the sample patient.',
     next: 'Next', navTarget: 'meds' },
   { target: 'nav-reports', title: 'Reports',
-    text: 'The full history \u2014 every dose, weight, temperature and symptom, day by day, with charts you can take to an appointment.',
+    text: 'The full history \u2014 every dose, weight, temperature, blood pressure and symptom, day by day, with charts you can take to an appointment.',
     next: 'Next', navTarget: 'reports' },
   { target: 'nav-symptoms', title: 'Symptoms',
-    text: 'Symptoms like nausea, pain or fever are logged here, so there is a clear record to show the care team rather than trying to remember.',
+    text: 'Symptoms like ' + SELECTABLE_SYMPTOM_IDS.slice(0, 3).map(function (id) { return (SYMPTOM_TYPES[id] || id).toLowerCase(); }).join(', ') + ' are logged here, so there is a clear record to show the care team rather than trying to remember.',
     next: 'Next', navTarget: 'symptoms' },
   { target: null, title: 'That\u2019s the tour',
     text: 'Everything you have seen is sample data and disappears when you reload. If you would like to know when the real app is ready, tap Join the waitlist at the top of any screen.',
@@ -6768,7 +6811,7 @@ function renderToday(now, mg, pct, tyColor, ceiling) {
       point(homeScreenPoint[0], homeScreenPoint[1]),
       point('Reminders need this page open', 'A browser can’t wake a locked phone. The phone app schedules them with the operating system instead.'),
       point('Exports download instead of sharing', 'Download CSV and Print/PDF save to your Downloads folder.'),
-      h('div', { style: { fontSize: '13px', fontWeight: '500', color: '#554A52', lineHeight: '1.5', marginTop: '14px' } }, 'Everything you log stays on this device.'),
+      h('div', { style: { fontSize: '13px', fontWeight: '500', color: '#554A52', lineHeight: '1.5', marginTop: '14px' } }, (DEMO_MODE ? "In the real app everything you log stays on your own device. This preview keeps nothing." : 'Everything you log stays on this device.')),
       h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginTop: '13px' } },
         // Designer S6: this wore the INFO gradient on an ATTENTION-toned card. attention.accent behind
         // white text measures 3.77:1 and must not be used; chipFg gives 5.93:1.
@@ -12080,7 +12123,7 @@ function cwSubmitReport() {
     setState({ reportNotice: { kind: 'bad', message: 'There is no room left on this phone to save it, so nothing was written down. Free up some space and try again.' } });
     return;
   }
-  setState({ reportDraft: '', reportNotice: { kind: 'ok', message: 'Saved to this phone. It stays here until you send the file — nothing was uploaded anywhere.' } });
+  setState({ reportDraft: '', reportNotice: { kind: 'ok', message: (DEMO_MODE ? "Nothing was saved — this is a preview, so the note is gone when you reload." : 'Saved to this phone. It stays here until you send the file — nothing was uploaded anywhere.') } });
   setToast('Written down');
 }
 function cwLogEntryLabel(kind) {
@@ -12160,7 +12203,7 @@ function renderReportView(now) {
       h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', color: '#7A2E08' } }, appIcon('bulb', 19), h('span', { style: { ...TYPE.label } }, 'Report a problem')),
       h('h1', { style: { ...TYPE.display, color: '#2A2127', marginTop: '5px' } }, 'Errors and ideas'),
       h('div', { style: { ...TYPE.caption, color: '#554A52', marginTop: '5px', maxWidth: '470px', lineHeight: '1.45' } },
-        'Everything here stays on this phone until you choose to send it. The app also writes down its own errors as they happen, so a fault you saw once is still described accurately days later.')
+        (DEMO_MODE ? "This is a preview, so nothing typed here is stored or sent anywhere." : 'Everything here stays on this phone until you choose to send it. The app also writes down its own errors as they happen, so a fault you saw once is still described accurately days later.'))
     ),
 
     h('section', { style: secStyle },
@@ -12314,7 +12357,7 @@ function renderEraseAllModal() {
     h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Erase everything — final confirmation', style: { width: '100%', maxWidth: '380px', background: '#FFFFFF', borderRadius: '20px', padding: '24px 20px calc(20px + env(safe-area-inset-bottom))', boxShadow: '0 20px 60px rgba(40,10,10,0.35)', animation: 'sheetUp .28s cubic-bezier(0.32,0.72,0,1)' } },
       h('div', { 'aria-hidden': 'true', style: { width: '52px', height: '52px', borderRadius: '50%', background: 'rgba(192,69,59,0.12)', color: '#A5443C', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px' } }, appIcon('trash', 24)),
       h('div', { style: { ...TYPE.title, fontSize: '18.5px', color: '#2A2127', textAlign: 'center' } }, 'This will permanently delete everything'),
-      h('div', { style: { fontSize: '13.5px', color: '#554A52', marginTop: '10px', lineHeight: '1.55', textAlign: 'center' } }, name + '’s profile, every medication, and all logged history will be erased. Because everything lives only on this device — nothing is backed up anywhere else — there is no way to bring it back once it’s gone.'),
+      h('div', { style: { fontSize: '13.5px', color: '#554A52', marginTop: '10px', lineHeight: '1.55', textAlign: 'center' } }, name + (DEMO_MODE ? "This preview stores nothing, so there is nothing to erase — reloading the page already puts the sample back exactly as it was." : '’s profile, every medication, and all logged history will be erased. Because everything lives only on this device — nothing is backed up anywhere else — there is no way to bring it back once it’s gone.')),
       h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '20px' } },
         h('button', { onClick: () => { setState({ eraseAllModalOpen: false }); eraseAllAppData(); }, style: { minHeight: '50px', borderRadius: '13px', background: '#C0453B', color: '#fff', fontSize: '15px', fontWeight: '800' } }, 'Yes, erase everything'),
         h('button', { onClick: () => setState({ eraseAllModalOpen: false }), style: { minHeight: '46px', borderRadius: '13px', background: 'rgba(124,97,86,0.08)', color: '#5E4337', fontSize: '14px', fontWeight: '700' } }, 'Cancel')
