@@ -20,7 +20,7 @@ p = "DEMO_MODE ? h('div', { 'data-demo-banner': 'true'"
 r = "false ? h('div', { 'data-demo-banner': 'true'"
 
 MUTANT_DESC_5="the banner stops asking visitors not to enter real information"
-p = "'Sample data. Please don\\u2019t enter real information \\u2014 nothing you enter is kept.'"
+p = "'Sample data. Please don\\u2019t enter real information \\u2014 it all resets when you reload.'"
 r = "'Have a look around.'"
 
 MUTANT_DESC_6="the waitlist link points somewhere else"
@@ -68,9 +68,20 @@ p = "  if (DEMO_MODE) return false; // see tools/build-demo.mjs 6d"
 r = "  if (false) return false; // see tools/build-demo.mjs 6d"
 
 MUTANT_DESC_17="the demo can fire notifications again"
-p = "  if (DEMO_MODE) return; // see tools/build-demo.mjs 6d"
-r = "  if (false) return; // see tools/build-demo.mjs 6d"
+# Anchored on the function signature as well as the gate: D11 added a SECOND gate with byte-identical
+# text, so the bare line now matches twice and the sweeper rightly refused to score it rather than
+# calling it SURVIVED. A mutant that does not apply is not a mutant that was missed.
+p = "function sendNotif(rawTitle, body, tag) {\n  if (DEMO_MODE) return;"
+r = "function sendNotif(rawTitle, body, tag) {\n  if (false) return;"
 
 MUTANT_DESC_18="the version patch is dropped, so the demo is indistinguishable from the beta"
 p = "const APP_VERSION = 'app-v96-demo';"
 r = "const APP_VERSION = 'app-v96';"
+
+MUTANT_DESC_19="the banner reverts to a claim the Voice already ruled false"
+p = "Sample data. Please don\\u2019t enter real information \\u2014 it all resets when you reload."
+r = "Sample data. Please don\\u2019t enter real information \\u2014 nothing here is saved."
+
+MUTANT_DESC_20="the native permission retry is ungated, so the second notification door reopens"
+p = "async function retryNotifPermission() {\n  if (DEMO_MODE) return;"
+r = "async function retryNotifPermission() {\n  if (false) return;"

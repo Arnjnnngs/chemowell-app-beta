@@ -23,6 +23,10 @@ for (const v of ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy'])
 
 const ROOT = process.cwd();
 const DEMO = path.join(ROOT, 'demo', 'index.html');
+const REPO_ROOT_TMP = ROOT;
+// Read the COMMITTED bytes before check 4e can regenerate over them, or 4e compares a file to
+// itself and can never fail.
+const DEMO_AT_START = fs.existsSync(DEMO) ? fs.readFileSync(DEMO, 'utf8') : null;
 if (!fs.existsSync(DEMO)) { console.log('  FAIL  demo/index.html does not exist — run node tools/build-demo.mjs'); process.exit(1); }
 
 // One server rooted at the repo, so the beta is at /index.html and the demo at /demo/index.html —
@@ -140,6 +144,14 @@ console.log('');
     const m = (document.body.innerText.match(/TODAY[\s\S]{0,40}?(\d+)/i) || [])[1];
     return m === undefined ? null : Number(m);
   });
+  // D6: mutants that leave the What's New modal up were scored CAUGHT only because the modal
+  // intercepts pointer events and the suite died on a 30-second click timeout -- no check named the
+  // defect, and 4.10 never ran at all. A modal covering Home IS the defect; assert it here, before
+  // anything tries to click through it.
+  ok('2.0 no modal is covering the demo on arrival',
+    (await page.locator('[role="dialog"]').count()) === 0,
+    'a visitor\'s first screen must be the app, not a changelog');
+
   const beforeWrite = await snapshot(page);
   const countBefore = await todayCount();
   const logBtn = page.locator('button:has-text("8 mg")').first();
@@ -216,11 +228,15 @@ console.log('');
   const text = await banner().innerText();
   ok('4.2 it says the data is a sample', /sample/i.test(text), JSON.stringify(text));
   ok('4.3 it asks them not to enter real information', /real information/i.test(text), JSON.stringify(text));
-  // Wording tracks the banner, which was changed to "nothing you enter is kept" after the auditor
-  // pointed out that Download CSV really does write a file to the device -- so "nothing is saved"
-  // was not literally true, and the Voice's first question is whether the copy is true.
-  ok('4.4 it promises that what a visitor enters is not kept',
-    /nothing you enter is kept|nothing (here )?is saved/i.test(text), JSON.stringify(text));
+  // PINNED TO THE EXACT SENTENCE, because this one has been wrong twice. "nothing here is saved"
+  // was false (Download CSV writes a file); "nothing you enter is kept" was MORE false, since the
+  // export keeps precisely what the visitor entered -- proven on the downloaded bytes. The current
+  // sentence is true whether or not they export. A loose regex here let the old wording come back
+  // with every gate green, which is how a copy fix gets quietly undone.
+  ok('4.4 it tells the visitor the preview resets, which is true whether or not they export',
+    /it all resets when you reload/i.test(text), JSON.stringify(text));
+  ok('4.4b and it does NOT make the two claims that were false',
+    !/nothing here is saved|nothing you enter is kept/i.test(text), JSON.stringify(text));
   ok('4.5 the waitlist link points where Aaron said',
     (await banner().locator('a').getAttribute('href')) === 'https://card.apexdigitalprecision.com/#chemowell-waitlist');
   ok('4.6 the waitlist link opens away from the demo rather than navigating it away',
@@ -319,8 +335,10 @@ console.log('');
   let navOk = true;
   await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => { navOk = false; });
   await page.waitForTimeout(2500);
-  ok('4c.3 the demo renders with every off-origin request hanging', navOk && await page.locator('[data-demo-banner]').count() === 1,
-    navOk ? 'rendered but no banner' : 'navigation never completed — this is the blank-page failure');
+  const hangBanner = await page.locator('[data-demo-banner]').count();
+  ok('4c.3 the demo renders with every off-origin request hanging', navOk && hangBanner === 1,
+    !navOk ? 'navigation never completed — this is the blank-page failure'
+           : 'navigation completed but the banner is missing');
   ok('4c.4 and the sample is actually on screen, not an empty shell',
     (await page.evaluate(() => document.body.innerText).catch(() => '')).includes('Sample Patient (Demo)'));
   await ctx.close();
@@ -371,12 +389,43 @@ console.log('');
   if (await turnOn.count() && await turnOn.isVisible().catch(() => false)) {
     await turnOn.click(); await page.waitForTimeout(900); tapped = true;
   }
+  const asked = await page.evaluate(() => window.__askedForPermission);
   ok('4d.3 tapping the demo\'s own notification control never asks the browser for permission',
-    (await page.evaluate(() => window.__askedForPermission)) === false,
-    tapped ? 'control was tapped and permission was still not requested' : 'control was not present at all, which is also fine');
-  ok('4d.4 and the demo constructed no notifications during the session',
+    asked === false,
+    // Report what HAPPENED, not what was attempted. This line used to read "permission was still
+    // not requested" on the run where permission HAD been requested -- a log contradicting its own
+    // verdict, which is worse than no log.
+    (asked ? 'the browser WAS asked for permission' : 'the browser was not asked')
+      + (tapped ? ' (the control was found and tapped)' : ' (the control was not present)'));
+  // HONEST LABEL (delta audit D5). This passes whether or not sendNotif is gated, because nothing
+  // in a two-second session fires a reminder -- two auditors tried and neither could make one fire.
+  // It is a smoke check, and the send gate is actually held by 4d.2's source assertion. Counting it
+  // as behavioural proof would be the same overclaim this release is full of corrections for.
+  ok('4d.4 (smoke, not proof) no notification was constructed during the session',
     (await page.evaluate(() => window.__notificationsConstructed)) === 0);
   await ctx.close();
+}
+
+// 4e. THE DEMO MUST BE A CURRENT BUILD OF THE APP (delta audit D8). The whole argument for
+//     generating the preview instead of copying it is that it "cannot drift from the app being
+//     tested" -- and nothing checked that. Proven driftable: bump index.html's version, leave the
+//     demo alone, and every suite stayed green while the demo served the old build. That matters
+//     more than it sounds, because the DEMO_MODE safety gates live in the generator: an
+//     un-regenerated demo is a demo whose safety fixes are however many releases old.
+{
+  const { execFileSync } = await import('node:child_process');
+  const tmp = path.join(REPO_ROOT_TMP, 'demo-driftcheck.html');
+  let built = null, buildErr = null;
+  try {
+    execFileSync('node', ['tools/build-demo.mjs'], { cwd: ROOT, stdio: 'pipe' });
+    built = fs.readFileSync(DEMO, 'utf8');
+  } catch (e) { buildErr = (e && e.message) || String(e); }
+  ok('4e.1 the generator still runs against the current app', buildErr === null, buildErr || '');
+  ok('4e.2 the committed demo IS a current build of index.html',
+    built !== null && built === DEMO_AT_START,
+    built === null ? 'could not rebuild'
+      : 'demo/index.html differs from a fresh build — run `node tools/build-demo.mjs` and commit the result');
+  try { fs.unlinkSync(tmp); } catch (e) {}
 }
 
 // 5. THE READ SIDE. Checks 1.x prove the demo does not WRITE real storage. They cannot see a shim
@@ -391,7 +440,7 @@ console.log('');
   }
   ok('5.2 the localStorage shim is the one the module actually binds',
     demoSrc.includes('const localStorage = {'));
-  ok('5.3 sessionStorage is shadowed too, so the banner\'s "nothing is saved" is literally true',
+  ok('5.3 sessionStorage is shadowed too, so the reset-on-reload promise is literally true',
     demoSrc.includes('const sessionStorage = {'));
   // and the positive case, so 5.1 cannot be vacuously true on a file that lost its shim entirely
   ok('5.4 the file really does contain storage calls for 5.1 to be about',

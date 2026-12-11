@@ -56,6 +56,40 @@ console.log('\n1. NO NAME, IN ANYTHING A USER RECEIVES');
   }
 }
 
+console.log('\n1b. THE DEMO\u2019S SAMPLE IS PARSED, NOT PATTERN-MATCHED');
+{
+  // WHY THIS EXISTS. The delta audit measured section 3's dose-and-ceiling regex and found it
+  // near-decorative: it needs a drug name from a SIX-name list, then 3-5 digits, then mg/ml, with
+  // no comma, semicolon or newline between. `name: 'Tylenol', ... ceilingMax: 2500` -- the exact
+  // historical leak, in the exact shape the demo's sample is already written in -- sails through.
+  // For index.html the object-walk and the ratchet below are the real guards. demo/index.html has
+  // NEITHER, so for the one file handed to strangers that regex was the only thing there was.
+  //
+  // The real risk is not a number; it is Rule 0 shape 4, behaviour keyed to a medication id. The
+  // demo is protected by every sample id being demo-prefixed, so no id-keyed branch can attach.
+  // That is a property worth parsing for rather than grepping for, and it is the thing a future
+  // builder would break by pasting a real care plan in to make the preview look richer.
+  const demo = files.find(f => f.name === 'demo/index.html');
+  t('the demo build is present to be checked', !!demo);
+  if (demo) {
+    const m = demo.raw.match(/const meds = \[([\s\S]*?)\n  \];/);
+    t('the demo\u2019s seeded medication list could be parsed', !!m,
+      m ? '' : 'the sample moved \u2014 this check is now blind, which is worse than absent');
+    if (m) {
+      const ids = [...m[1].matchAll(/\bid:\s*'([^']+)'/g)].map(x => x[1]);
+      t('the demo seeds at least one medication', ids.length > 0, ids.length + ' found');
+      const foreign = ids.filter(id => !id.startsWith('demo-'));
+      t('every medication id in the demo is demo-prefixed', foreign.length === 0,
+        foreign.length ? 'NOT demo-prefixed: ' + foreign.join(', ') : ids.join(', '));
+      // And belt: none of them may be an id the app actually branches on.
+      const KEYED = ['dexamethasone', 'zofran', 'protonix', 'tylenol', 'tylenol-liquid', 'iron',
+        'imodium', 'lidocaine', 'morphine', 'senokot', 'compazine', 'buspirone', 'paroxetine'];
+      const hit = ids.filter(id => KEYED.includes(id.toLowerCase()));
+      t('no demo medication uses an id the app has a rule for', hit.length === 0, hit.join(', '));
+    }
+  }
+}
+
 console.log('\n2. NO PRONOUN THAT DECIDES WHO THE PATIENT IS');
 {
   // THE CHECK THAT WOULD HAVE CAUGHT TODAY'S LEAK. Most users are not women and none of them are

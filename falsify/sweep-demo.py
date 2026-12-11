@@ -10,7 +10,7 @@ A mutant whose anchor is not found is reported DID NOT APPLY and is NOT counted 
 scoring a stale anchor as "the suite missed it" is what sent an earlier pass rewriting a correct
 check for an hour.
 """
-import re, subprocess, sys, os, shutil, pathlib
+import re, subprocess, sys, os, pathlib
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 TARGET = REPO / 'demo' / 'index.html'
@@ -53,19 +53,28 @@ def regenerate():
         print('  !! REGENERATION FAILED -- demo/index.html may be left mutated:\n' + r.stderr)
     return r.returncode == 0
 
+# D10: parse BATCH BEFORE writing the backup. A typo (`BATCH=abc`, `BATCH=5-`) used to raise here,
+# after the backup existed and before the try/finally, stranding a file that made the next run
+# refuse to start and say the tree might carry a mutant when nothing had been mutated.
+BATCH = os.environ.get('BATCH', '').strip()
+if BATCH:
+    try:
+        lo, _, hi = BATCH.partition('-')
+        lo, hi = int(lo), int(hi or lo)
+    except ValueError:
+        sys.exit(f'!! BATCH={BATCH!r} is not a number or lo-hi range')
+
 orig = TARGET.read_text(encoding='utf-8')
 backup.write_text(orig, encoding='utf-8')
 
 # OOM is what killed the last run: each mutant launches Chromium, and fifteen in one process was
 # too much for the worker. BATCH lets the sweep be run in slices -- `BATCH=1-5 python3 ...` -- so a
 # long corpus can be swept without a single process holding everything.
-BATCH = os.environ.get('BATCH', '').strip()
 if BATCH:
-    lo, _, hi = BATCH.partition('-')
-    lo, hi = int(lo), int(hi or lo)
     mutants = [m for m in mutants if lo <= int(m[0]) <= hi]
     print(f'  (BATCH={BATCH}: sweeping {len(mutants)} mutant(s))')
 
+dirty = False  # set by the restore path below when the tree cannot be trusted
 caught, survived, noapply = [], [], []
 env = dict(os.environ)
 for v in ('HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy'):
@@ -89,19 +98,31 @@ try:
             print(f'  SURVIVED {num}: {desc}   <-- THE SUITE DOES NOT CATCH THIS')
             survived.append((num, desc))
 finally:
-    # Regenerate rather than copy back (see the note above), then confirm the file really is the
-    # clean build before saying so -- "restored" printed over a mutated file is how this bites.
+    # Regenerate first (deterministic, and independent of any stray artifact). If that does not
+    # reproduce the pre-sweep file -- a broken patch anchor, a generator edited mid-sweep -- FALL
+    # BACK to the backup, and only delete the backup once the tree is genuinely clean. An earlier
+    # version of this unlinked it unconditionally and exited 0 over a stranded mutant.
     regenerate()
     restored_clean = TARGET.read_text(encoding='utf-8') == orig
-    if backup.exists():
-        backup.unlink()
-    print('\n  demo/index.html regenerated' + ('' if restored_clean else '  !! AND IT DOES NOT MATCH THE PRE-SWEEP BUILD'))
     if not restored_clean:
-        print('     Inspect it before committing. Do not trust this tree.')
+        print('\n  !! regeneration did not reproduce the pre-sweep build -- restoring from the backup')
+        TARGET.write_text(orig, encoding='utf-8')
+        restored_clean = TARGET.read_text(encoding='utf-8') == orig
+    if restored_clean and backup.exists():
+        backup.unlink()
+    if restored_clean:
+        print('\n  demo/index.html restored to the pre-sweep build')
+    else:
+        dirty = True
+        print('\n  !! COULD NOT RESTORE demo/index.html. The backup is being KEPT at')
+        print(f'     {backup}')
+        print('     Do not commit this tree. Run `node tools/build-demo.mjs` and inspect.')
 
 print('')
 print(f'mutants: {len(mutants)}   caught: {len(caught)}   survived: {len(survived)}   did not apply: {len(noapply)}')
 if survived:
     print('\nSURVIVED (each one is a hole in the suite):')
     for num, desc in survived: print(f'  - {num}: {desc}')
-sys.exit(1 if survived or noapply else 0)
+if dirty:
+    print('\nEXITING NON-ZERO: the working tree was left dirty, regardless of the mutant results.')
+sys.exit(1 if (survived or noapply or dirty) else 0)

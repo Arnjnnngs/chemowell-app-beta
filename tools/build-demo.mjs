@@ -215,7 +215,7 @@ patch('preview banner + date controls hidden', HEADER_ANCHOR,
     DEMO_MODE ? h('div', { 'data-demo-banner': 'true', style: { maxWidth: '720px', margin: '10px auto 0', background: '#FFF3E2', border: '1px solid #E8C9A0', borderRadius: '12px', padding: '9px 12px', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 8px' } },
       h('span', { style: { fontSize: '12.5px', fontWeight: '800', color: '#8C5900', letterSpacing: '0.04em' } }, 'PREVIEW'),
       h('span', { style: { fontSize: '12.5px', color: '#6A4433', fontWeight: '600', minWidth: '0', flex: '1' } },
-        'Sample data. Please don\\u2019t enter real information \\u2014 nothing you enter is kept.'),
+        'Sample data. Please don\\u2019t enter real information \\u2014 it all resets when you reload.'),
       h('a', { href: DEMO_WAITLIST_URL, target: '_blank', rel: 'noopener noreferrer', style: { fontSize: '12.5px', fontWeight: '800', color: '#A83D0F', textDecoration: 'underline', flexShrink: '0' } }, 'Join the waitlist')
     ) : null,`);
 
@@ -289,6 +289,24 @@ patch('no notification permission prompt', 'async function requestNotifPermissio
   'async function requestNotifPermission() {\n  if (DEMO_MODE) return false; // see tools/build-demo.mjs 6d');
 patch('no notifications sent', 'function sendNotif(rawTitle, body, tag) {',
   'function sendNotif(rawTitle, body, tag) {\n  if (DEMO_MODE) return; // see tools/build-demo.mjs 6d');
+// THE SECOND DOOR (delta audit D11). retryNotifPermission() is the handler behind the OTHER
+// "Turn on notifications" control and calls ln.requestPermissions() directly. It is inert today
+// only because patch 6c removed the Capacitor bundles, so lnPlugin() returns null -- which means
+// 6d's safety silently depended on 6c. If a bundle is ever re-added, that door reopens with every
+// 4d check still green, because none of them touches this function. Gated on its own merits.
+patch('no native permission retry', 'async function retryNotifPermission() {',
+  'async function retryNotifPermission() {\n  if (DEMO_MODE) return; // see tools/build-demo.mjs 6d');
+
+// D9: the comment that used to explain what happens when these bundles are blocked now sits above
+// four lines saying they are gone. Replace it rather than leave a note about a guard with nothing
+// left to guard -- this release already corrected one such comment of mine.
+patch('stale CDN comment', `<!-- Capacitor bridge (native APK build only). On the web/PWA build these load a no-op JS-only
+     fallback (Capacitor.isNativePlatform() === false) so nothing here changes web behavior at all
+     \u2014 see isNativeApp() below. If blocked or offline, window.Capacitor stays undefined and every
+     call site already guards for that, so the app degrades to normal web behavior either way. -->`,
+  '<!-- Capacitor bridge REMOVED in the demo build. A web preview can never be the native app, and\n'
+  + '     the tags were render-blocking: a CDN that HANGS (captive portal, blackholed DNS) left the\n'
+  + '     page blank. The demo makes no external request at all. See tools/build-demo.mjs 6c. -->');
 
 patch('manifest link removed',
   '<link rel="manifest" href="manifest.webmanifest">',

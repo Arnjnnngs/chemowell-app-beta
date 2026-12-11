@@ -48,7 +48,7 @@ that had to be built; it is a consequence of the design.
 |---|---|
 | No service worker registered | The beta's worker already covers this path and is network-first for navigations, so the demo is served fresh. A second worker would only fight it over cache names on a shared origin — and the app's reload-on-controllerchange would have reloaded the page out from under whoever was holding the phone, mid-conversation, at a gala. |
 | No `manifest.webmanifest` link | A throwaway preview must not be installable to someone's home screen. |
-| Persistent PREVIEW banner | In the sticky header, so it is on **every** screen, not just Home. Says the data is a sample, asks them not to enter real information, says nothing a visitor enters is kept, and links to the waitlist. |
+| Persistent PREVIEW banner | In the sticky header, so it is on **every** screen, not just Home. Says the data is a sample, asks them not to enter real information, says it all resets on reload, and links to the waitlist. |
 | No external scripts | The app loads four Capacitor bundles from a CDN with render-blocking `<script src>`. Measured: if that CDN *fails*, the page is fine; if it *hangs* — captive portal, blackholed DNS, ordinary venue wifi — parsing never resumes and the visitor gets a **blank white page**. A web preview can never be the native app, so all four are stripped and the generator asserts the host is absent. |
 | No notification permission, no notifications | Permission is granted per **origin** and persists on the visitor's device after the tab closes — the one thing the banner promises cannot happen. Both the request and the send return early. |
 | Header pill reads `DEMO` | So nobody mistakes the preview for the beta they were told about. |
@@ -81,9 +81,9 @@ Two things about it are deliberate and easy to undo by accident:
 ## Running it
 
     node tools/build-demo.mjs                      # regenerate demo/index.html
-    node test/demo-isolation.mjs                   # 46 checks
-    node test/v75-no-other-patient.mjs             # the demo is in its SHIPPED list
-    BATCH=1-5 python3 falsify/sweep-demo.py        # 18 mutants, all must be CAUGHT
+    node test/demo-isolation.mjs                   # 50 checks
+    node test/v75-no-other-patient.mjs             # 37 checks; the demo is in its SHIPPED list
+    for B in 1-5 6-10 11-15 16-20; do BATCH=$B python3 falsify/sweep-demo.py; done   # 20 mutants, all CAUGHT
 
 The sweep is batched because running eighteen Chromium launches in one process OOM-killed the
 worker mid-run — and a `SIGKILL` does not unwind a `finally`, so it left `demo/index.html`
@@ -132,3 +132,53 @@ gala will be held on real phones.
 `sw.js`'s `activate` handler deletes *every* Cache Storage bucket on `arnjnnngs.github.io` whose key
 is not its own. That is the one genuinely destructive cross-app mechanism on that shared origin.
 Nothing here triggers it; it is written down because it exists.
+
+
+## The delta audit, and the banner sentence that was wrong twice
+
+A second, independent pass over the fixes returned **SHIP** and found eleven more things. The ones
+worth reading:
+
+**The hardening I added made one failure case worse.** `sweep-demo.py` deleted its backup
+*unconditionally*, so when the generator failed — the ordinary case the moment an app change breaks
+a patch anchor, which is exactly what the generator is built to do loudly — all three guards came
+off at once: the mutant stayed on disk, the backup was gone, and it exited **0**. The next run then
+had no backup to refuse on and *certified the mutant as the baseline*. It now regenerates, falls
+back to the backup if that does not reproduce the pre-sweep file, keeps the backup when it cannot
+recover, and exits non-zero on a dirty tree. Falsified by breaking the generator mid-sweep: it
+recovers the pre-sweep build byte-for-byte.
+
+**The banner has now been wrong twice.** *"nothing here is saved"* was false because Download CSV
+writes a file. *"nothing you enter is kept"* was **more** false — the export keeps precisely what
+the visitor entered, proven on the downloaded bytes, 52 rows including the dose logged seconds
+earlier. It now reads **"it all resets when you reload"**, which is true whether or not they
+export, and more useful to them than either. The check that guards it had been *widened* to accept
+the old wording, so the fix could have been silently reverted with every gate green; it is pinned
+now, with a mutant that tries the revert.
+
+**The dose-and-ceiling guard is near-decorative, and for the demo it was the only one.** That regex
+needs a drug name from a six-name list, then 3–5 digits, then mg/ml, with no comma or newline
+between — so `name: 'Tylenol', … ceilingMax: 2500`, the exact historical leak in the exact shape the
+sample is written in, sails straight through. The real risk is Rule 0 shape 4 (behaviour keyed to a
+medication id), so the demo's sample is now **parsed** rather than pattern-matched: every seeded id
+must be `demo-`prefixed and none may be an id the app branches on. Falsified by pasting `zofran` in.
+
+**"It cannot drift from the app" was reasoning, not a gate.** Nothing rebuilt the demo and compared.
+Proven driftable: bump the app's version, leave the demo alone, and every suite stayed green while
+the demo served the old build — which matters because the safety gates live in the generator, so a
+stale demo is a demo whose safety fixes are however many releases old. Check 4e now rebuilds and
+diffs, and fails when the demo is stale.
+
+**A second notification door.** `retryNotifPermission()` had no gate and was inert *only* because
+the CDN bundles were stripped — so one patch's safety silently depended on another's. Gated
+directly, with its own mutant.
+
+Also: two checks printed their failure text on success, and one printed *"permission was still not
+requested"* on the run where permission **was** requested — a log contradicting its own verdict, on
+a project whose record is these logs. And the corpus grew to 20, with three anchors re-pinned after
+my own edits moved them; one of those was correctly reported **DID NOT APPLY** rather than
+SURVIVED, which is the distinction that once cost an hour of rewriting a correct check.
+
+**Still open and deliberately not fixed:** `4d.4` passes whether or not the send gate is there,
+because nothing in a two-second session fires a reminder — two auditors tried. It is labelled a
+smoke check rather than counted as proof; the send gate is actually held by `4d.2`.
