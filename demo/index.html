@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <!-- manifest deliberately omitted in the demo build: a preview must not be installable -->
-<link rel="apple-touch-icon" href="icon-192.png">
-<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<link rel="icon" type="image/png" href="../icon-192.png">
 <title>ChemoWell</title>
 <!-- Capacitor bridge (native APK build only). On the web/PWA build these load a no-op JS-only
      fallback (Capacitor.isNativePlatform() === false) so nothing here changes web behavior at all
@@ -13642,12 +13642,12 @@ function sendNotif(rawTitle, body, tag) {
   }
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   try {
-    new Notification(title, { body, icon: 'icon-192.png', tag, requireInteraction: false });
+    new Notification(title, { body, icon: '../icon-192.png', tag, requireInteraction: false });
   } catch(e) {
     // Fallback for mobile: use service worker registration
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
       navigator.serviceWorker.ready.then(reg => {
-        reg.showNotification(title, { body, icon: 'icon-192.png', tag, requireInteraction: false });
+        reg.showNotification(title, { body, icon: '../icon-192.png', tag, requireInteraction: false });
       }).catch(() => {});
     }
   }

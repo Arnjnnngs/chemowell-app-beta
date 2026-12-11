@@ -233,6 +233,21 @@ patch('version string', `const APP_VERSION = '${APP_VERSION}';`, `const APP_VERS
 // 6. No manifest, so a visitor cannot install the PREVIEW to their home screen and end up with a
 //    permanent icon for a throwaway page that shares an origin with the real app.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// 6b. The demo lives one folder deeper than the app, so every RELATIVE asset reference resolves
+//     against /demo/ and 404s. The icon is the visible one: a broken favicon in the browser tab,
+//     in front of a guest holding the phone. Point it at the parent rather than duplicating the
+//     file, so there is one icon to change and the demo folder stays deletable in one command.
+// ---------------------------------------------------------------------------
+patch('apple-touch-icon path', '<link rel="apple-touch-icon" href="icon-192.png">',
+  '<link rel="apple-touch-icon" href="../icon-192.png">');
+patch('favicon path', '<link rel="icon" type="image/png" href="icon-192.png">',
+  '<link rel="icon" type="image/png" href="../icon-192.png">');
+patch('notification icon paths (Notification)', "new Notification(title, { body, icon: 'icon-192.png'",
+  "new Notification(title, { body, icon: '../icon-192.png'");
+patch('notification icon paths (showNotification)', "reg.showNotification(title, { body, icon: 'icon-192.png'",
+  "reg.showNotification(title, { body, icon: '../icon-192.png'");
+
 patch('manifest link removed',
   '<link rel="manifest" href="manifest.webmanifest">',
   '<!-- manifest deliberately omitted in the demo build: a preview must not be installable -->');
@@ -262,6 +277,16 @@ for (const form of ['window.localStorage', 'globalThis.localStorage', 'self.loca
   assertAbsent(form, 'the demo must not be able to reach the real storage, for reads either');
 }
 if (!out.includes('const sessionStorage = {')) throw new Error('the sessionStorage shim is missing from the output');
+// EVERY relative asset reference 404s from /demo/. Catch a new one at build time rather than as a
+// broken image in front of a guest. Only same-directory refs matter: ../ and absolute URLs are fine.
+{
+  const bad = [...out.matchAll(/(?:href|src)="(?!https?:|\/\/|\.\.\/|#)([^"]+\.(?:png|jpg|jpeg|svg|ico|webmanifest|css|js))"/g)]
+    .map(m => m[1]);
+  if (bad.length) {
+    throw new Error('demo would 404 on relative asset(s) from /demo/: ' + [...new Set(bad)].join(', ') +
+      ' -- add a patch rewriting them to ../');
+  }
+}
 assertAbsent('rel="manifest"', 'the demo must not be installable');
 if (!out.includes('const localStorage = {')) throw new Error('the storage shim is missing from the output');
 if (!out.includes("'data-demo-banner'")) throw new Error('the preview banner is missing from the output');
