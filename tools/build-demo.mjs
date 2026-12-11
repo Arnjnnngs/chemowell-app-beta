@@ -1,0 +1,284 @@
+// Generates demo/index.html from the real index.html, for Aaron's gala preview.
+//
+// WHY A GENERATOR AND NOT A COPY. A hand-copied demo drifts from the app the moment the app moves,
+// and then the thing shown to strangers at a gala is a version nobody is testing. This reads the
+// live index.html and applies a small set of EXACTLY-ANCHORED patches. Every anchor is asserted, so
+// if the app changes shape the build FAILS LOUDLY instead of silently producing a half-patched demo.
+//
+// WHY THE DEMO TOUCHES NO PERSISTENT STORAGE AT ALL. Every GitHub Pages URL on this account shares
+// one browser origin (arnjnnngs.github.io), and localStorage is scoped per ORIGIN, not per folder.
+// A demo at /chemowell-app-beta/demo/ therefore reads and writes the SAME storage as the live beta
+// at /chemowell-app-beta/ -- so a demo that merely seeded its own sample data would overwrite
+// Aaron's own test data on his own phone. The fix is not a cleverer key prefix; it is to make the
+// demo incapable of reaching persistent storage: patch 1 shadows `localStorage` with an in-memory
+// Map for the whole module. Nothing the demo does can be read or written by the real app, in either
+// direction, and a reload starts from the clean sample for free because nothing was ever saved.
+//
+// Run: node tools/build-demo.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+
+const SRC = path.join(process.cwd(), 'index.html');
+const OUT_DIR = path.join(process.cwd(), 'demo');
+const OUT = path.join(OUT_DIR, 'index.html');
+
+let src = fs.readFileSync(SRC, 'utf8');
+const APP_VERSION = (src.match(/const APP_VERSION = '([^']+)'/) || [, ''])[1];
+if (!APP_VERSION) throw new Error('could not read APP_VERSION from index.html');
+// The demo renames the version (patch 5). Anything seeded that is COMPARED against APP_VERSION has
+// to use the renamed one -- seeding the source version made the app treat the demo as an unseen
+// release and put the What's New modal in front of every visitor. test/demo-isolation.mjs caught it.
+const DEMO_VERSION = APP_VERSION + '-demo';
+
+const patches = [];
+const patch = (name, find, replace) => patches.push({ name, find, replace });
+
+// ---------------------------------------------------------------------------
+// 1. The in-memory storage shim, plus the sample the demo opens with.
+//
+// `const localStorage` at module top-level SHADOWS the global for every line of this module, and
+// every one of the app's ~50 storage touches is inside this single <script type="module">. So this
+// is total: there is no path from the demo to the real localStorage. It is deliberately NOT
+// `window.localStorage = ...` -- patching a global would leak to anything else on the page.
+//
+// The sample is built relative to Date.now() rather than from fixed timestamps, because a preview
+// whose newest entry is three weeks old looks broken to someone picking up a phone at a gala.
+// ---------------------------------------------------------------------------
+const SHIM = `
+// ===================== DEMO BUILD -- GENERATED, DO NOT EDIT BY HAND =====================
+// Generated from index.html by tools/build-demo.mjs. Edit the app or the generator, never this.
+//
+// This build is a PREVIEW for visitors. It writes NOTHING to this device. \`localStorage\` below is
+// an in-memory Map that lives only as long as the tab, so (a) nothing a visitor types is kept, and
+// (b) this page cannot see or damage anything the real ChemoWell beta stored on the same origin --
+// which matters, because every arnjnnngs.github.io URL shares one origin and therefore one
+// localStorage. Reloading returns to the clean sample because nothing was ever saved.
+const DEMO_MODE = true;
+const DEMO_WAITLIST_URL = 'https://card.apexdigitalprecision.com/#chemowell-waitlist';
+const __demoMem = new Map();
+const localStorage = {
+  getItem: (k) => (__demoMem.has(String(k)) ? __demoMem.get(String(k)) : null),
+  setItem: (k, v) => { __demoMem.set(String(k), String(v)); },
+  removeItem: (k) => { __demoMem.delete(String(k)); },
+  clear: () => { __demoMem.clear(); },
+  key: (i) => { const ks = Array.from(__demoMem.keys()); return (i >= 0 && i < ks.length) ? ks[i] : null; },
+  get length() { return __demoMem.size; }
+};
+// sessionStorage too. The app only keeps the last-open tab there, which is harmless -- but "this
+// page writes nothing to your device" has to be literally true to be worth printing on a banner,
+// and shadowing it also means a reload lands on Home with the clean sample rather than wherever
+// the previous visitor left off.
+const __demoSessionMem = new Map();
+const sessionStorage = {
+  getItem: (k) => (__demoSessionMem.has(String(k)) ? __demoSessionMem.get(String(k)) : null),
+  setItem: (k, v) => { __demoSessionMem.set(String(k), String(v)); },
+  removeItem: (k) => { __demoSessionMem.delete(String(k)); },
+  clear: () => { __demoSessionMem.clear(); },
+  key: (i) => { const ks = Array.from(__demoSessionMem.keys()); return (i >= 0 && i < ks.length) ? ks[i] : null; },
+  get length() { return __demoSessionMem.size; }
+};
+
+// ---- the sample this preview opens with --------------------------------------------------------
+// Generic, obviously-fake, and deliberately carrying NO legacy medication id: the thirteen ids in
+// RESERVED_LEGACY_MED_IDS pull in behaviour written for one specific person's care plan, and this
+// page is shown to strangers. Every id here is demo-prefixed, so no id-keyed rule can attach.
+(function seedDemo() {
+  const DAY = 86400000;
+  const now = Date.now();
+  const d0 = new Date(now); d0.setHours(0, 0, 0, 0);
+  const midnight = d0.getTime();
+  const at = (dayOffset, hour, min) => midnight + dayOffset * DAY + hour * 3600000 + (min || 0) * 60000;
+  const put = (k, v) => __demoMem.set(k, JSON.stringify(v));
+  const P = 'chemowell-app-p-demo1-';
+
+  put('chemowell-app-profiles-v1', { list: [{ id: 'demo1', name: 'Sample Patient (Demo)', createdAt: now - 30 * DAY }], activeId: 'demo1' });
+  put('chemowell-app-license-v1', { tier: 'free' });
+  __demoMem.set('chemowell-app-install-id-v1', 'demo-install');
+  // Marking the release as already seen keeps the What's New modal off a visitor's first screen.
+  __demoMem.set('chemowell-app-seen-version', ${JSON.stringify(DEMO_VERSION)});
+
+  put(P + 'prefs-v1', {
+    patientName: 'Sample Patient (Demo)', onboarded: true, tourDone: true,
+    treatmentType: 'chemo', sex: 'other', tempUnit: 'Fahrenheit', weightUnit: 'lbs',
+    browserNoticeSeen: true
+  });
+
+  const meds = [
+    { id: 'demo-nausea', name: 'Ondansetron', sub: 'Nausea', quickLog: true, gapH: 8,
+      doses: [{ label: '8 mg', mg: 8 }] },
+    { id: 'demo-acid', name: 'Pantoprazole', sub: 'Stomach acid', alerts: true, quickLog: true,
+      doses: [{ label: '40 mg', mg: 40 }],
+      windows: [{ start: 7, end: 11, name: 'Morning' }, { start: 18, end: 22, name: 'Evening' }] },
+    { id: 'demo-pain', name: 'Acetaminophen', sub: 'Pain and fever', quickLog: true, gapH: 6,
+      ceiling: true, ceilingMax: 3000, ceilingUnit: 'mg',
+      doses: [{ label: '500 mg', mg: 500 }, { label: '1,000 mg', mg: 1000 }] },
+    { id: 'demo-bowel', name: 'Senna', sub: 'Constipation', alerts: true, quickLog: true,
+      doses: [{ label: '1 tablet', pills: 1 }],
+      windows: [{ start: 19, end: 23, name: 'Evening' }] },
+    // Deliberately NOT a paused medication. One was here, and it put "Still pausing Loperamide?"
+    // at the top of Home -- the first thing a visitor sees was a prompt about an edge case rather
+    // than the app doing its job. Caught by looking at a screenshot, not by any check.
+    { id: 'demo-bowel2', name: 'Loperamide', sub: 'Diarrhoea', quickLog: true, gapH: 8,
+      doses: [{ label: '2 mg', mg: 2 }] }
+  ];
+  put(P + 'med-v1', { version: 2, archivedMeds: {}, meds: meds });
+
+  // Ten days of plausible history, so History, Reports and every chart have something real to draw.
+  const entries = [];
+  let n = 0;
+  const add = (e) => entries.push({ id: 'demo-e' + (++n), ...e });
+  for (let d = -10; d <= 0; d++) {
+    // the two scheduled medications, taken most days -- with a couple of genuine gaps, because a
+    // sample with a perfect record shows none of what the app is actually for
+    if (d !== -6) add({ medId: 'demo-acid', dose: '40 mg', mg: 40, ts: at(d, 8, 10 + (d % 5)) });
+    if (d !== -3 && d !== 0) add({ medId: 'demo-acid', dose: '40 mg', mg: 40, ts: at(d, 19, 25) });
+    if (d !== -7 && d !== 0) add({ medId: 'demo-bowel', dose: '1 tablet', pills: 1, ts: at(d, 20, 40) });
+    // as-needed, on the days it was needed
+    if (d % 3 === 0) add({ medId: 'demo-nausea', dose: '8 mg', mg: 8, ts: at(d, 11, 5) });
+    if (d % 4 === 0) add({ medId: 'demo-pain', dose: '500 mg', mg: 500, ts: at(d, 14, 30) });
+    // vitals
+    // THE UNIT STRINGS ARE THE APP'S OWN ENUM, NOT AN ABBREVIATION. entryTempUnit/entryWeightUnit
+    // compare against 'Celsius'/'Fahrenheit' and 'kg'/'lbs'; seeding 'F' and 'lb' matched neither,
+    // so dispTemp/dispWeight CONVERTED every reading and Home showed "36.6 °F" and "76.2 lbs" --
+    // arithmetically correct, clinically nonsense, and the kind of thing only a screenshot catches.
+    if (d % 2 === 0) add({ medId: 'temp', temp: +(97.8 + (d % 3) * 0.4).toFixed(1), unit: 'Fahrenheit',
+      dose: (97.8 + (d % 3) * 0.4).toFixed(1) + ' \\u00b0F', mg: 0, ts: at(d, 9, 0) });
+    if (d % 3 === 0) add({ medId: 'weight', weight: +(168 - d * 0.3).toFixed(1), unit: 'lbs',
+      dose: (168 - d * 0.3).toFixed(1) + ' lbs', mg: 0, ts: at(d, 7, 45) });
+    if (d % 5 === 0) add({ medId: 'blood_pressure', sys: 118 + (d % 3), dia: 74 + (d % 2),
+      dose: (118 + (d % 3)) + '/' + (74 + (d % 2)) + ' mmHg', mg: 0, ts: at(d, 9, 10) });
+  }
+  add({ medId: 'symptom', symptomId: 'tiredness', severity: 3, dose: 'Tiredness \\u2014 moderate', mg: 0, ts: at(-2, 16, 0) });
+  add({ medId: 'symptom', symptomId: 'nausea', severity: 2, dose: 'Nausea \\u2014 mild', mg: 0, ts: at(-1, 10, 30) });
+  add({ medId: 'chemo_date', dose: 'Treatment scheduled', mg: 0, ts: at(-7, 9, 0), loggedAt: now - 8 * DAY });
+  entries.sort((a, b) => a.ts - b.ts);
+  put(P + 'entries-v1', entries);
+
+  put(P + 'appts-v1', [
+    { id: 'demo-a1', title: 'Oncology check-up', ts: at(3, 10, 30), reminded: false, lead: 60,
+      where: 'Clinic, 2nd floor' },
+    { id: 'demo-a2', title: 'Bloods', ts: at(9, 8, 15), reminded: false, lead: 1440 }
+  ]);
+
+  put(P + 'notes-v1', [
+    { id: 'demo-n1', ts: now - 2 * DAY, text: 'Ate better today. Ask the nurse about taking the evening tablet with food.' },
+    { id: 'demo-n2', ts: now - 5 * DAY, text: 'Tiredness worst mid-afternoon. Resting after lunch helped.' }
+  ]);
+})();
+// =================== END DEMO BUILD HEADER ===================
+`;
+
+patch('storage shim + sample', '<script type="module">\n', '<script type="module">\n' + SHIM);
+
+// ---------------------------------------------------------------------------
+// 2. No service worker. The live beta's SW is registered at /chemowell-app-beta/sw.js and its scope
+//    therefore covers this /demo/ subfolder. That is SAFE for navigation -- the beta's SW is
+//    network-first for documents, so a visit to /demo/ fetches the demo, not the beta -- but two
+//    things still had to go:
+//      * registering a SECOND worker here would be pointless (the demo is meant to be ephemeral)
+//        and would fight the beta's over cache names on a shared origin;
+//      * the app reloads the page when a new worker takes control. At a gala, mid-conversation,
+//        a spontaneous reload reads as the app crashing. Removed.
+// ---------------------------------------------------------------------------
+const SW_START = "// Service worker registration\nif ('serviceWorker' in navigator) {";
+const swIdx = src.indexOf(SW_START);
+if (swIdx === -1) throw new Error('anchor missing: service worker registration block');
+// take the whole block up to the line that closes it
+const swEnd = src.indexOf('\n}\n', src.indexOf("navigator.serviceWorker.addEventListener('controllerchange'", swIdx));
+if (swEnd === -1) throw new Error('anchor missing: end of service worker block');
+const swBlock = src.slice(swIdx, swEnd + 3);
+patch('service worker disabled', swBlock,
+  `// Service worker registration -- DELIBERATELY DISABLED IN THE DEMO BUILD.
+// The live beta's worker already has scope over this folder and is network-first for documents, so
+// this page is served fresh from the network. Registering another worker here would only fight it
+// over cache names on a shared origin, and the app's reload-on-controllerchange would reload the
+// page out from under whoever is holding the phone. See tools/build-demo.mjs.
+`);
+
+// ---------------------------------------------------------------------------
+// 3. The persistent preview banner, inside the sticky header, so it is on EVERY screen rather than
+//    only Home. It carries the one thing Aaron asked for in plain words -- don't enter real
+//    information -- and the waitlist link. Styled as a notice, not as an error: this is an
+//    invitation to look around, not a warning that something is wrong.
+// ---------------------------------------------------------------------------
+const HEADER_ANCHOR = "    TEST_MODE ? h('div', { style: { maxWidth: '720px', margin: '8px auto 0' } }, ...renderTestingControls()) : null,";
+if (!src.includes(HEADER_ANCHOR)) throw new Error('anchor missing: header testing-controls row');
+patch('preview banner + date controls hidden', HEADER_ANCHOR,
+`    // DEMO BUILD: the beta's date-override box is hidden -- it is a developer tool and reads as
+    // clutter to a visitor -- and the preview banner takes its place in the same row of the sticky
+    // header, so it appears on every screen.
+    (TEST_MODE && !DEMO_MODE) ? h('div', { style: { maxWidth: '720px', margin: '8px auto 0' } }, ...renderTestingControls()) : null,
+    DEMO_MODE ? h('div', { 'data-demo-banner': 'true', style: { maxWidth: '720px', margin: '10px auto 0', background: '#FFF3E2', border: '1px solid #E8C9A0', borderRadius: '12px', padding: '9px 12px', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 8px' } },
+      h('span', { style: { fontSize: '12.5px', fontWeight: '800', color: '#8C5900', letterSpacing: '0.04em' } }, 'PREVIEW'),
+      h('span', { style: { fontSize: '12.5px', color: '#6A4433', fontWeight: '600', minWidth: '0', flex: '1' } },
+        'Sample data. Please don\\u2019t enter real information \\u2014 nothing here is saved.'),
+      h('a', { href: DEMO_WAITLIST_URL, target: '_blank', rel: 'noopener noreferrer', style: { fontSize: '12.5px', fontWeight: '800', color: '#A83D0F', textDecoration: 'underline', flexShrink: '0' } }, 'Join the waitlist')
+    ) : null,`);
+
+// ---------------------------------------------------------------------------
+// 4. The header pill reads DEMO, not BETA. Same gate, same styling -- one word, so nobody mistakes
+//    the preview for the beta they were told about.
+// ---------------------------------------------------------------------------
+const PILL = "letterSpacing: '0.05em' } }, 'BETA') : null";
+if (!src.includes(PILL)) throw new Error('anchor missing: BETA pill');
+patch('BETA pill -> DEMO', PILL, "letterSpacing: '0.05em' } }, DEMO_MODE ? 'DEMO' : 'BETA') : null");
+
+// ---------------------------------------------------------------------------
+// 5. The version line identifies the build, so a bug reported from the gala is traceable to the
+//    demo rather than being chased in the beta.
+// ---------------------------------------------------------------------------
+patch('version string', `const APP_VERSION = '${APP_VERSION}';`, `const APP_VERSION = '${DEMO_VERSION}';`);
+
+// ---------------------------------------------------------------------------
+// 6. No manifest, so a visitor cannot install the PREVIEW to their home screen and end up with a
+//    permanent icon for a throwaway page that shares an origin with the real app.
+// ---------------------------------------------------------------------------
+patch('manifest link removed',
+  '<link rel="manifest" href="manifest.webmanifest">',
+  '<!-- manifest deliberately omitted in the demo build: a preview must not be installable -->');
+
+// ---------------------------------------------------------------------------
+// apply, asserting every anchor
+// ---------------------------------------------------------------------------
+let out = src;
+for (const p of patches) {
+  const count = out.split(p.find).length - 1;
+  if (count !== 1) throw new Error(`patch "${p.name}": expected exactly 1 match, found ${count}`);
+  out = out.replace(p.find, () => p.replace);
+}
+
+// Belt and braces: the generated file must not be able to reach real storage or register a worker.
+const assertAbsent = (needle, why) => {
+  if (out.includes(needle)) throw new Error(`generated demo still contains ${needle} -- ${why}`);
+};
+assertAbsent("navigator.serviceWorker.register", 'the demo must register no service worker');
+// THE READ SIDE, which the first version of the suite missed entirely. A shim that merely does not
+// WRITE through is not enough: one that falls back to the real storage on a key it has not seeded
+// would surface the beta's data -- on a shared origin, somebody else's data -- to a visitor. The
+// app itself never uses these qualified forms (0 occurrences), so requiring zero is exact, not
+// approximate, and falsify/mutants-demo.sh mutant 2 is what keeps this honest.
+for (const form of ['window.localStorage', 'globalThis.localStorage', 'self.localStorage',
+                    'window.sessionStorage', 'globalThis.sessionStorage', 'self.sessionStorage']) {
+  assertAbsent(form, 'the demo must not be able to reach the real storage, for reads either');
+}
+if (!out.includes('const sessionStorage = {')) throw new Error('the sessionStorage shim is missing from the output');
+assertAbsent('rel="manifest"', 'the demo must not be installable');
+if (!out.includes('const localStorage = {')) throw new Error('the storage shim is missing from the output');
+if (!out.includes("'data-demo-banner'")) throw new Error('the preview banner is missing from the output');
+// THE CHECK THAT STOPS THE WHAT'S-NEW MODAL COMING BACK. The seeded "already seen" version and the
+// build's own APP_VERSION are two separate strings in two separate patches; the first build got them
+// out of step and greeted every visitor with a changelog. Compare them rather than remember to.
+{
+  // JSON.stringify emits double quotes, so accept either quoting rather than assuming one.
+  const seeded = (out.match(/chemowell-app-seen-version',\s*["']([^"']+)["']/) || [, ''])[1];
+  const declared = (out.match(/const APP_VERSION = '([^']+)'/) || [, ''])[1];
+  if (!seeded || seeded !== declared) {
+    throw new Error('seeded seen-version (' + seeded + ') != APP_VERSION (' + declared + ') -- the What\'s New modal would show on first open');
+  }
+}
+
+fs.mkdirSync(OUT_DIR, { recursive: true });
+fs.writeFileSync(OUT, out, 'utf8');
+console.log('demo/index.html written from ' + APP_VERSION + ' -> ' + APP_VERSION + '-demo');
+console.log('patches applied: ' + patches.map(p => p.name).join(', '));
+console.log('bytes: ' + out.length);

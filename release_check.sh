@@ -247,7 +247,12 @@ INDEX_CHANGED=$(git diff --name-only "$BASE" -- index.html)
 # entirely of NEW files -- a new .github/workflows/*.yml, a new file under sync-backend/ -- was
 # invisible here and skipped the quality chain completely. Demonstrated by the Zero Day Auditor, who
 # dropped two new files into a scratch clone and watched this gate report the tree current and clean.
-RULE5_PATHS="index.html sw.js .github/workflows sync-backend package.json package-lock.json capacitor.config.ts"
+# demo/ and its generator are app code too, and they are the code STRANGERS see -- the gala preview
+# is the only ChemoWell page a member of the public has ever been handed. A pathspec of "index.html"
+# matches the root file only, never demo/index.html, so without naming it here the demo could have
+# been changed and shipped with no audit and no PM. Rule 5's own lesson applies to Rule 5's own
+# list: a rule enforced only by the person it constrains is the one that gets skipped.
+RULE5_PATHS="index.html sw.js .github/workflows sync-backend package.json package-lock.json capacitor.config.ts demo tools/build-demo.mjs"
 RULE5_CHANGED=$(git diff --name-only "$BASE" -- $RULE5_PATHS 2>/dev/null || true)
 RULE5_UNTRACKED=$(git ls-files --others --exclude-standard -- $RULE5_PATHS 2>/dev/null || true)
 if [ -n "$RULE5_UNTRACKED" ]; then
@@ -969,11 +974,17 @@ fi
 #     the phone. Every other suite here runs a single profile, so nothing else can see a reminder
 #     that does not say whose it is, a count that belongs to the wrong person, or a silenced
 #     profile that still fires. 27 checks, ~40s.
+#   demo-isolation -- the gala preview must not be able to read or write the real app's storage.
+#     Every arnjnnngs.github.io URL is ONE origin, so demo/ shares localStorage with the beta and
+#     with care-tracker; the preview shadows localStorage and sessionStorage with in-memory Maps.
+#     This seeds real beta data on the origin first and requires it byte-identical afterwards, and
+#     asserts the read side too -- a shim that fell back to real storage on an unseeded key would
+#     surface somebody else's data to a visitor. 38 checks, ~50s.
 #   v92-text-collisions -- asks whether two pieces of text IN NORMAL FLOW land on each other,
 #     which overflow-scan cannot see: it compares each element against its own box, one at a
 #     time, and reported the app-v92 defect as "over by 5px" when what was on the screen was
 #     a medication name printed across the time and the dose.
-for SUITE in test/v96-stale-figures.mjs test/v96-ux-gaps.mjs test/v76-properties-equivalence.mjs test/v76-empty-window-render.mjs test/v89-everything-free.mjs test/v84-whatsnew.mjs test/contrast-scan.mjs test/overflow-scan.mjs test/v90-chart-axes.mjs test/v92-pill-clearance.mjs test/v92-text-collisions.mjs test/v93-profile-notifications.mjs test/v94-window-coverage.mjs test/v85-profile-reminders.mjs test/v95-sheet-stability.mjs "$RC_DESIGNER_SUITE"; do
+for SUITE in test/demo-isolation.mjs test/v96-stale-figures.mjs test/v96-ux-gaps.mjs test/v76-properties-equivalence.mjs test/v76-empty-window-render.mjs test/v89-everything-free.mjs test/v84-whatsnew.mjs test/contrast-scan.mjs test/overflow-scan.mjs test/v90-chart-axes.mjs test/v92-pill-clearance.mjs test/v92-text-collisions.mjs test/v93-profile-notifications.mjs test/v94-window-coverage.mjs test/v85-profile-reminders.mjs test/v95-sheet-stability.mjs "$RC_DESIGNER_SUITE"; do
   # A dead suite makes the next eleven minutes meaningless, so the parse gate above stops this
   # loop rather than feeding it a file node cannot read. The rest of the gate still runs and
   # still reports, and this is what makes the parse gate falsifiable in a second instead of in

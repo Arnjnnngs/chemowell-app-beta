@@ -1,0 +1,60 @@
+# Mutants for test/demo-isolation.mjs. The suite's whole job is to prove the demo cannot touch the
+# real app's data, so each mutant breaks exactly that and the suite must go RED.
+# Target is demo/index.html, which is GENERATED -- so these also prove the generator's output is
+# what is being protected, not the generator's intentions.
+
+MUTANT_DESC_1="the shim writes through to real localStorage on setItem"
+p = "  setItem: (k, v) => { __demoMem.set(String(k), String(v)); },"
+r = "  setItem: (k, v) => { __demoMem.set(String(k), String(v)); window.localStorage.setItem(String(k), String(v)); },"
+
+MUTANT_DESC_2="the shim reads from real localStorage when it has no value of its own"
+p = "  getItem: (k) => (__demoMem.has(String(k)) ? __demoMem.get(String(k)) : null),"
+r = "  getItem: (k) => (__demoMem.has(String(k)) ? __demoMem.get(String(k)) : window.localStorage.getItem(String(k))),"
+
+MUTANT_DESC_3="the shim is no longer NAMED localStorage, so every call falls through to the real one"
+p = "const localStorage = {"
+r = "const __notLocalStorage = {"
+
+MUTANT_DESC_4="the preview banner is gone"
+p = "DEMO_MODE ? h('div', { 'data-demo-banner': 'true'"
+r = "false ? h('div', { 'data-demo-banner': 'true'"
+
+MUTANT_DESC_5="the banner stops asking visitors not to enter real information"
+p = "'Sample data. Please don\\u2019t enter real information \\u2014 nothing here is saved.'"
+r = "'Have a look around.'"
+
+MUTANT_DESC_6="the waitlist link points somewhere else"
+p = "const DEMO_WAITLIST_URL = 'https://card.apexdigitalprecision.com/#chemowell-waitlist';"
+r = "const DEMO_WAITLIST_URL = 'https://example.com/';"
+
+MUTANT_DESC_7="the header pill says BETA again, so the preview looks like the real beta"
+p = "DEMO_MODE ? 'DEMO' : 'BETA'"
+r = "'BETA'"
+
+MUTANT_DESC_8="the beta's date-override developer box is shown to visitors"
+p = "(TEST_MODE && !DEMO_MODE) ? h('div', { style: { maxWidth: '720px', margin: '8px auto 0' } }, ...renderTestingControls()) : null,"
+r = "TEST_MODE ? h('div', { style: { maxWidth: '720px', margin: '8px auto 0' } }, ...renderTestingControls()) : null,"
+
+MUTANT_DESC_9="the sample is never seeded, so the demo opens on the first-run setup screen"
+p = "})();\n// =================== END DEMO BUILD HEADER"
+r = "});\n// =================== END DEMO BUILD HEADER"
+
+MUTANT_DESC_10="the seeded seen-version drifts, so the What's New modal greets every visitor"
+p = "__demoMem.set('chemowell-app-seen-version', \"app-v96-demo\");"
+r = "__demoMem.set('chemowell-app-seen-version', \"app-v95\");"
+
+MUTANT_DESC_11="sessionStorage is not shadowed, so the demo writes the last-open tab to the device"
+p = "const sessionStorage = {"
+r = "const __notSessionStorage = {"
+
+MUTANT_DESC_12="the temperature unit reverts to an abbreviation, so readings are silently converted"
+p = "unit: 'Fahrenheit',"
+r = "unit: 'F',"
+
+MUTANT_DESC_13="the weight unit reverts to an abbreviation, so readings are silently converted"
+p = "unit: 'lbs',"
+r = "unit: 'lb',"
+
+MUTANT_DESC_14="a paused medication is back at the top of Home"
+p = "{ id: 'demo-bowel2', name: 'Loperamide', sub: 'Diarrhoea', quickLog: true, gapH: 8,"
+r = "{ id: 'demo-bowel2', name: 'Loperamide', sub: 'Diarrhoea', quickLog: true, gapH: 8, paused: true,"
