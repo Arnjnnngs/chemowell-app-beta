@@ -69,6 +69,16 @@ const ok = (label, cond, detail) => {
 
 const b = await chromium.launch();
 
+// The demo now starts its guided tour for every visitor (Aaron, 2026-12-11), so every section that
+// tests something ELSE has to get past it first -- exactly as a visitor who taps Skip guide does.
+// The tour's own section deliberately does NOT call this.
+const skipTour = async (page) => {
+  const btn = page.locator('button:has-text("Skip guide")').last();
+  if (await btn.count() && await btn.isVisible().catch(() => false)) {
+    await btn.click(); await page.waitForTimeout(500);
+  }
+};
+
 // Data standing in for what is already on Aaron's phone: a real profile with real entries, under
 // the real key names the beta uses.
 const BETA_SEED = `(() => {
@@ -115,6 +125,7 @@ console.log('');
 
   await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
   await page.waitForTimeout(1500);
+  await skipTour(page);
   const after = await snapshot(page);
 
   ok('1.2 the demo loaded and rendered', await page.locator('[data-demo-banner]').count() === 1);
@@ -149,9 +160,15 @@ console.log('');
   // intercepts pointer events and the suite died on a 30-second click timeout -- no check named the
   // defect, and 4.10 never ran at all. A modal covering Home IS the defect; assert it here, before
   // anything tries to click through it.
-  ok('2.0 no modal is covering the demo on arrival',
-    (await page.locator('[role="dialog"]').count()) === 0,
-    'a visitor\'s first screen must be the app, not a changelog');
+  // RE-SCOPED, not loosened. This was added because mutants that left the What's New modal up were
+  // only ever "caught" by a 30-second click timeout, with no check naming the defect. The demo now
+  // shows its own guided tour on arrival BY DESIGN, so the check names the thing that must not be
+  // there -- the changelog -- rather than "any dialog". The tour has its own section below, which
+  // drives it end to end.
+  ok('2.0 the What\'s New changelog is not covering the demo on arrival',
+    (await page.locator('[data-whatsnew-modal]').count()) === 0,
+    'a visitor\'s first screen must be the app or its tour, never a changelog');
+  await skipTour(page);
 
   const beforeWrite = await snapshot(page);
   const countBefore = await todayCount();
@@ -194,6 +211,7 @@ console.log('');
   const page = await ctx.newPage();
   await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
   await page.waitForTimeout(1400);
+  await skipTour(page);
   const noteCountBefore = await page.evaluate(() => (window.__demoProbe ? 0 : (document.body.innerText.match(/Sample Patient/g) || []).length));
   ok('3.1 the demo opens on the sample profile, with no setup screen',
     (await page.evaluate(() => document.body.innerText)).includes('Sample Patient (Demo)'));
@@ -223,6 +241,7 @@ console.log('');
   const page = await ctx.newPage();
   await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
   await page.waitForTimeout(1400);
+  await skipTour(page);
 
   const banner = () => page.locator('[data-demo-banner]');
   ok('4.1 the banner is on Home', await banner().count() === 1);
@@ -295,6 +314,7 @@ console.log('');
   const page = await ctx.newPage();
   await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
   await page.waitForTimeout(1500);
+  await skipTour(page);
   const body = await page.evaluate(() => document.body.innerText);
 
   const temp = (body.match(/([0-9]+(?:\.[0-9])?)\s*°\s*F/i) || [])[1];
@@ -387,6 +407,7 @@ console.log('');
   const page = await ctx.newPage();
   await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
   await page.waitForTimeout(1400);
+  await skipTour(page);
   await page.locator('[data-tour="menu-btn"]').first().click();
   await page.waitForTimeout(400);
   const settings = page.locator('button:has-text("Settings")').first();
@@ -467,16 +488,29 @@ console.log('');
   const page = await ctx.newPage();
   await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
   await page.waitForTimeout(1400);
+  await skipTour(page);
   await page.locator('[data-tour="menu-btn"]').first().click();
   await page.waitForTimeout(400);
   const settings = page.locator('button:has-text("Settings")').first();
   if (await settings.count()) { await settings.click(); await page.waitForTimeout(900); }
   const settingsText = await page.evaluate(() => document.body.innerText);
 
-  ok('4f.1 a visitor cannot start the guided tour from Settings',
-    (await page.locator('button:has-text("Replay the walkthrough")').count()) === 0,
-    'its first card tells a stranger to add their first medication, under a banner asking them not to');
-  ok('4f.2 and the tour is not running', (await page.locator('[data-tour-next]').count()) === 0);
+  // Aaron asked for the tour to be ON (2026-12-11). It was REMOVED a round earlier for a good
+  // reason, and that reason has not changed: the app's real tour opens with "let's set up
+  // together... walks you through adding your first medication" and drives step 3 into the
+  // medication editor. So the demo gets its own steps, and what is checked is not "is there a
+  // tour" but "does the tour ever ask a stranger to enter anything".
+  const demoSrcTour = DEMO_AT_START;
+  ok('4f.1 the demo ships its own tour, not the app\'s setup walkthrough',
+    /const TOUR_STEPS = DEMO_MODE \? \[/.test(demoSrcTour));
+  ok('4f.1b no demo tour step tells a visitor to add a medication',
+    !/A quick look around[\s\S]*?\] : \[/.test(demoSrcTour) ||
+      !/(adding your first medication|Add your first medication|Fill in the details)/.test(
+        (demoSrcTour.match(/const TOUR_STEPS = DEMO_MODE \? \[([\s\S]*?)\n\] : \[/) || [,''])[1]),
+    'the demo tour must never drive a stranger into the medication editor');
+  ok('4f.1c no demo tour step WAITS for a real tap, so nobody can be stranded mid-guide',
+    !/(advanceOn|wait:)/.test((demoSrcTour.match(/const TOUR_STEPS = DEMO_MODE \? \[([\s\S]*?)\n\] : \[/) || [,''])[1]),
+    'every step must self-advance or navigate itself');
   // WRITTEN AGAINST THE PROMISE, NOT A PHRASE. The first version of this grepped for the exact
   // string "all stored on this device" while the About block two inches below said "All data STAYS
   // on this device" -- so the check's name covered the screen and its body covered one sentence,
@@ -532,6 +566,47 @@ console.log('');
 
   ok('4f.8 and Help still says what the preview DOES do, rather than going silent',
     /it is a temporary page|This preview keeps nothing/i.test(demoSrc));
+}
+
+// 4f-tour. THE TOUR A VISITOR ACTUALLY GETS. Driven end to end rather than read: it must start on
+//     its own, advance through every step, finish, leave the preview banner behind it, and never
+//     ask for anything.
+{
+  const ctx = await b.newContext({ viewport: { width: 390, height: 860 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, timezoneId: 'UTC' });
+  await ctx.route('**/*', (route) => route.request().url().startsWith(ORIGIN) ? route.continue() : route.abort());
+  const page = await ctx.newPage();
+  const pageErrors = [];
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
+  await page.waitForTimeout(1500);
+
+  const start = await page.evaluate(() => (window.__v96Test ? window.__v96Test.tourStepNow() : null));
+  const total = await page.evaluate(() => (window.__v96Test ? window.__v96Test.tourStepCount() : 0));
+  ok('4f.10 the tour starts on its own when a visitor opens the preview', start === 0, 'step = ' + start);
+  ok('4f.11 and it is the demo tour, not the app\'s ten-step setup walkthrough', total === 6, total + ' steps');
+  ok('4f.12 the preview banner is visible behind the tour card',
+    (await page.locator('[data-demo-banner]').count()) === 1);
+
+  let steps = 0;
+  for (let i = 0; i < 10; i++) {
+    const n = await page.evaluate(() => (window.__v96Test ? window.__v96Test.tourStepNow() : null));
+    if (n === null) break;
+    let moved = false;
+    for (const label of ['Show me', 'Next', 'Finish']) {
+      const btn = page.locator(`button:has-text("${label}")`).last();
+      if (await btn.count() && await btn.isVisible().catch(() => false)) {
+        await btn.click(); await page.waitForTimeout(700); moved = true; steps++; break;
+      }
+    }
+    if (!moved) break;
+  }
+  ok('4f.13 every step has a way forward and the tour runs to the end', steps === 6, steps + ' step(s) advanced');
+  ok('4f.14 the tour closes itself at the end',
+    (await page.evaluate(() => (window.__v96Test ? window.__v96Test.tourStepNow() : 'x'))) === null);
+  ok('4f.15 and the preview banner is still there afterwards',
+    (await page.locator('[data-demo-banner]').count()) === 1);
+  ok('4f.16 no page errors while running the tour', pageErrors.length === 0, pageErrors.join(' | '));
+  await ctx.close();
 }
 
 // 4g. NOT INSTALLABLE, ON THE DEVICE THAT MATTERS (auditor C1). Removing the manifest only

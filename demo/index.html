@@ -149,7 +149,7 @@ const sessionStorage = {
   __demoMem.set('chemowell-app-seen-version', "app-v96-demo");
 
   put(P + 'prefs-v1', {
-    patientName: 'Sample Patient (Demo)', onboarded: true, tourDone: true,
+    patientName: 'Sample Patient (Demo)', onboarded: true, tourDone: false,
     treatmentType: 'chemo', sex: 'other', tempUnit: 'Fahrenheit', weightUnit: 'lbs',
     browserNoticeSeen: true
   });
@@ -5897,7 +5897,26 @@ function renderUpgradeModal() {
 // A step either waits for a real user action (advanceOn matches a tourEvent fired from the app's
 // own handlers) or shows a Next button. Highlighting/positioning happens after every render in
 // positionTour(), since render() rebuilds the whole DOM each pass.
-const TOUR_STEPS = [
+const TOUR_STEPS = DEMO_MODE ? [
+  { target: null, title: 'A quick look around',
+    text: 'This is a preview of ChemoWell, already filled in with a made-up patient so you can see it working. Nothing you tap is saved, and it all resets when you reload \u2014 so have a proper look.',
+    next: 'Show me' },
+  { target: 'quick-log', title: 'Logging a dose',
+    text: 'Every medication gets a card. When a dose is given you tap its button, and ChemoWell records the time, watches the gap since the last one, and warns before a daily limit is passed.',
+    next: 'Next', navTarget: 'home' },
+  { target: 'nav-meds', title: 'The Meds tab',
+    text: 'Every medication lives here with its dose, its schedule and its daily limit. In the real app this is where you would add your own \u2014 these five belong to the sample patient.',
+    next: 'Next', navTarget: 'meds' },
+  { target: 'nav-reports', title: 'Reports',
+    text: 'The full history \u2014 every dose, weight, temperature and symptom, day by day, with charts you can take to an appointment.',
+    next: 'Next', navTarget: 'reports' },
+  { target: 'nav-symptoms', title: 'Symptoms',
+    text: 'Symptoms like nausea, pain or fever are logged here, so there is a clear record to show the care team rather than trying to remember.',
+    next: 'Next', navTarget: 'symptoms' },
+  { target: null, title: 'That\u2019s the tour',
+    text: 'Everything you have seen is sample data and disappears when you reload. If you would like to know when the real app is ready, tap Join the waitlist at the top of any screen.',
+    next: 'Finish' }
+] : [
   { target: null, title: 'Welcome — let\u2019s set up together', text: 'ChemoWell works best once your medications are in. This quick guide walks you through adding your first medication and shows you where everything lives. It takes about two minutes.', next: 'Show me' },
   { target: 'nav-meds', title: 'The Meds tab', text: 'This is where you add and manage every medication — names, doses, schedules, and daily limits.', short: 'Tap Meds at the bottom of the screen.', advanceOn: 'view:meds', wait: 'Tap Meds at the bottom to continue', onNext: () => navigateTo('meds') },
   { target: 'meds-add', title: 'Add your first medication', text: 'Tap the Add button to create your first medication.', short: 'Tap Add to create your first medication.', advanceOn: 'medEditor:open', wait: 'Tap Add to continue', onNext: () => { navigateTo('meds'); openMedicationEditor(null); } },
@@ -11351,7 +11370,7 @@ function renderSettings(now) {
     // Guide
     h('section', { style: secStyle },
       secLabel('How-to guide'),
-      (DEMO_MODE ? null : h('button', { onClick: () => { navigateTo('home'); startTour(); }, style: { marginTop: '10px', minHeight: '44px', padding: '0 15px', borderRadius: '11px', background: 'rgba(200,83,32,0.10)', border: '1px solid rgba(200,83,32,0.25)', color: '#A83D0F', fontSize: '13px', fontWeight: '800' } }, 'Replay the walkthrough'))
+      h('button', { onClick: () => { navigateTo('home'); startTour(); }, style: { marginTop: '10px', minHeight: '44px', padding: '0 15px', borderRadius: '11px', background: 'rgba(200,83,32,0.10)', border: '1px solid rgba(200,83,32,0.25)', color: '#A83D0F', fontSize: '13px', fontWeight: '800' } }, 'Replay the walkthrough')
     ),
     // FAQ moved to its own top-level drawer item per Owner request — no longer nested inside
     // Settings. v55: that drawer item is now Help (renderHelpView), with the FAQ inside it as
@@ -14479,7 +14498,7 @@ unsubPrefs = subscribePrefs((prefs) => {
   // v33: a profile just created via "Add profile" carries the name typed there — prefill the
   // setup form with it (once; never clobber something the user has since typed on the form).
   if (!CONFIG.patientName && prefs.pendingName && !setupNameDraft) setupNameDraft = prefs.pendingName;
-  setState({ missedClearedAt: prefs.missedClearedAt || 0, dismissedMisses: prefs.dismissedMisses || [], patientName: CONFIG.patientName, prefsLoaded: true, supportPromptAt: prefs.supportPromptAt || 0, supportOptOut: !!prefs.supportOptOut, browserNoticeSeen: !!prefs.browserNoticeSeen });
+  setState({ missedClearedAt: prefs.missedClearedAt || 0, dismissedMisses: prefs.dismissedMisses || [], patientName: CONFIG.patientName, prefsLoaded: true, tourStep: (DEMO_MODE && !prefs.tourDone && state.tourStep == null) ? 0 : state.tourStep, supportPromptAt: prefs.supportPromptAt || 0, supportOptOut: !!prefs.supportOptOut, browserNoticeSeen: !!prefs.browserNoticeSeen });
 });
 unsub = subscribeEntries((entries) => {
   const wasEmpty = state.entries.length === 0 && !state.loaded;

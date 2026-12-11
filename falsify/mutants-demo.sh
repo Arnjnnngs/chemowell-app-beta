@@ -109,3 +109,15 @@ r = "const homeScreenPoint = false ? ['This is a preview'"
 MUTANT_DESC_26="a sample row is dated in the future again"
 p = "const ts = (typeof e.ts === 'number' && e.ts > now - 60000) ? now - 90000 : e.ts;"
 r = "const ts = e.ts;"
+
+MUTANT_DESC_27="the demo gets the app's real setup walkthrough, which tells a stranger to add a medication"
+p = "const TOUR_STEPS = DEMO_MODE ? ["
+r = "const TOUR_STEPS = false ? ["
+
+MUTANT_DESC_28="the tour no longer starts for a visitor"
+p = "tourStep: (DEMO_MODE && !prefs.tourDone && state.tourStep == null) ? 0 : state.tourStep,"
+r = "tourStep: state.tourStep,"
+
+MUTANT_DESC_29="a demo tour step loses its way forward, stranding the visitor mid-guide"
+p = "    next: 'Next', navTarget: 'reports' },\n  { target: 'nav-symptoms', title: 'Symptoms',"
+r = "    navTarget: 'reports' },\n  { target: 'nav-symptoms', title: 'Symptoms',"

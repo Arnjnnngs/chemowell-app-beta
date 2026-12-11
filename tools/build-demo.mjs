@@ -112,7 +112,7 @@ const sessionStorage = {
   __demoMem.set('chemowell-app-seen-version', ${JSON.stringify(DEMO_VERSION)});
 
   put(P + 'prefs-v1', {
-    patientName: 'Sample Patient (Demo)', onboarded: true, tourDone: true,
+    patientName: 'Sample Patient (Demo)', onboarded: true, tourDone: false,
     treatmentType: 'chemo', sex: 'other', tempUnit: 'Fahrenheit', weightUnit: 'lbs',
     browserNoticeSeen: true
   });
@@ -333,28 +333,36 @@ patch('stale CDN comment', `<!-- Capacitor bridge (native APK build only). On th
   + '     page blank. The demo makes no external request ON LOAD (the waitlist link is one the visitor chooses). See tools/build-demo.mjs 6c. -->');
 
 // ---------------------------------------------------------------------------
-// 6e. THE GUIDED TOUR IS REMOVED FROM THE DEMO, NOT MERELY NOT-AUTOSTARTED (auditor B1).
-//     Seeding tourDone: true only suppresses the AUTO start. The tour is still two taps away --
-//     Settings -> "Replay the walkthrough" -- and its first card reads "Welcome - let's set up
-//     together... this quick guide walks you through adding your first medication". Steps 3 and 4
-//     are "Add your first medication" and "Fill in the details", targeting the medication editor.
-//     So the demo's own guide was walking a stranger into typing a drug name and a dose, two inches
-//     under a banner asking them not to enter real information. The button goes.
+// 6e. THE GUIDED TOUR IS REPLACED FOR THE DEMO, NOT REMOVED. Aaron, 2026-12-11: "Guided tour needs
+//     to be on if it's not too much work." It was removed in the previous round for a good reason
+//     (auditor B1) and that reason has not gone away: the app's real tour opens with "Welcome -
+//     let's set up together... this quick guide walks you through adding your first medication",
+//     and its steps 3 and 4 drive a stranger into the medication editor to type a drug name and a
+//     dose, two inches under a banner asking them not to enter real information.
 //
-//     NOTE FOR WHOEVER READS DEMO.md: do NOT "re-enable the tour" by setting tourDone: false. That
-//     auto-starts this same card on every visitor's first screen, which is worse, not better. An
-//     earlier version of that document recommended exactly that.
+//     So the demo gets its OWN six steps. They are all read-only: every one either sits on Home or
+//     uses navTarget to drive itself to the tab it describes, so none of them WAITS for the visitor
+//     to tap something real, and none of them can strand someone mid-guide on a borrowed phone.
+//     The app's own ten steps are kept intact for the real app, on the other side of the ternary.
 // ---------------------------------------------------------------------------
-patch('tour replay button removed',
-  "h('button', { onClick: () => { navigateTo('home'); startTour(); }, style: { marginTop: '10px', minHeight: '44px', padding: '0 15px', borderRadius: '11px', background: 'rgba(200,83,32,0.10)', border: '1px solid rgba(200,83,32,0.25)', color: '#A83D0F', fontSize: '13px', fontWeight: '800' } }, 'Replay the walkthrough')",
-  "(DEMO_MODE ? null : h('button', { onClick: () => { navigateTo('home'); startTour(); }, style: { marginTop: '10px', minHeight: '44px', padding: '0 15px', borderRadius: '11px', background: 'rgba(200,83,32,0.10)', border: '1px solid rgba(200,83,32,0.25)', color: '#A83D0F', fontSize: '13px', fontWeight: '800' } }, 'Replay the walkthrough'))");
+patch('demo tour replaces the setup walkthrough', 'const TOUR_STEPS = [', "const TOUR_STEPS = DEMO_MODE ? [\n  { target: null, title: 'A quick look around',\n    text: 'This is a preview of ChemoWell, already filled in with a made-up patient so you can see it working. Nothing you tap is saved, and it all resets when you reload \\u2014 so have a proper look.',\n    next: 'Show me' },\n  { target: 'quick-log', title: 'Logging a dose',\n    text: 'Every medication gets a card. When a dose is given you tap its button, and ChemoWell records the time, watches the gap since the last one, and warns before a daily limit is passed.',\n    next: 'Next', navTarget: 'home' },\n  { target: 'nav-meds', title: 'The Meds tab',\n    text: 'Every medication lives here with its dose, its schedule and its daily limit. In the real app this is where you would add your own \\u2014 these five belong to the sample patient.',\n    next: 'Next', navTarget: 'meds' },\n  { target: 'nav-reports', title: 'Reports',\n    text: 'The full history \\u2014 every dose, weight, temperature and symptom, day by day, with charts you can take to an appointment.',\n    next: 'Next', navTarget: 'reports' },\n  { target: 'nav-symptoms', title: 'Symptoms',\n    text: 'Symptoms like nausea, pain or fever are logged here, so there is a clear record to show the care team rather than trying to remember.',\n    next: 'Next', navTarget: 'symptoms' },\n  { target: null, title: 'That\\u2019s the tour',\n    text: 'Everything you have seen is sample data and disappears when you reload. If you would like to know when the real app is ready, tap Join the waitlist at the top of any screen.',\n    next: 'Finish' }\n] : [");
 
+// The tour must also actually START, which means NOT marking it done in the seeded prefs.
 // ---------------------------------------------------------------------------
 // 6f. COPY THAT CONTRADICTS THE BANNER (auditor B2). Three passes examined one sentence and nobody
 //     read the screens around it. Settings tells a visitor their data is "all stored on this
 //     device" and "are all kept", in the same screenshot as a banner saying it all resets. The
 //     banner is true; the page was not.
 // ---------------------------------------------------------------------------
+// The app only auto-starts the tour at the end of the WELCOME SETUP, which the demo skips (it is
+// seeded already-onboarded), and `tourStep` is not restored from prefs at load. So neither
+// tourDone: false nor a seeded tourStep is enough on its own -- the demo has to start it.
+// This fires once: endTour() writes tourDone: true, so a visitor who finishes or skips is not
+// re-entered, and a visitor mid-tour keeps their place because state.tourStep is no longer null.
+patch('demo tour starts on open',
+  "setState({ missedClearedAt: prefs.missedClearedAt || 0, dismissedMisses: prefs.dismissedMisses || [], patientName: CONFIG.patientName, prefsLoaded: true,",
+  "setState({ missedClearedAt: prefs.missedClearedAt || 0, dismissedMisses: prefs.dismissedMisses || [], patientName: CONFIG.patientName, prefsLoaded: true, tourStep: (DEMO_MODE && !prefs.tourDone && state.tourStep == null) ? 0 : state.tourStep,");
+
 patch('settings storage subtitle',
   "'Profiles, plans, home screen, units, and app data \\u2014 all stored on this device.'",
   "(DEMO_MODE ? 'Preview only \\u2014 nothing here is stored. Everything resets when you reload.' : 'Profiles, plans, home screen, units, and app data \\u2014 all stored on this device.')");
