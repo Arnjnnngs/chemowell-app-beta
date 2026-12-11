@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FDDCCE">
-<meta name="apple-mobile-web-app-capable" content="yes">
+<!-- apple-mobile-web-app-capable omitted in the demo build: see the manifest note above -->
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <!-- manifest deliberately omitted in the demo build: a preview must not be installable -->
 <link rel="apple-touch-icon" href="../icon-192.png">
@@ -11193,7 +11193,7 @@ function renderSettings(now) {
     h('section', null,
       h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', color: '#A83D0F' } }, h('span', { style: { fontSize: '17px' } }, '\u2699'), h('span', { style: { ...TYPE.label } }, 'Settings')),
       h('h1', { style: { ...TYPE.display, color: '#2A2127', marginTop: '5px' } }, 'Settings'),
-      h('div', { style: { ...TYPE.caption, color: '#554A52', marginTop: '5px' } }, 'Profiles, plans, home screen, units, and app data \u2014 all stored on this device.')
+      h('div', { style: { ...TYPE.caption, color: '#554A52', marginTop: '5px' } }, (DEMO_MODE ? 'Preview only \u2014 nothing here is stored. Everything resets when you reload.' : 'Profiles, plans, home screen, units, and app data \u2014 all stored on this device.'))
     ),
     // Profiles
     h('section', { style: secStyle },
@@ -11201,7 +11201,7 @@ function renderSettings(now) {
         secLabel('Profiles'),
         h('span', { style: { fontSize: '12px', fontWeight: '700', padding: '3px 10px', borderRadius: '99px', background: 'rgba(200,83,32,0.12)', color: '#A83D0F', border: '1px solid rgba(200,83,32,0.25)' } }, tierLabel(lic.tier) + ' plan')
       ),
-      h('div', { style: { ...TYPE.caption, color: '#554A52', marginTop: '5px', lineHeight: '1.45' } }, 'Each profile keeps its own medications and history, fully separate, on this device.'),
+      h('div', { style: { ...TYPE.caption, color: '#554A52', marginTop: '5px', lineHeight: '1.45' } }, (DEMO_MODE ? 'In the real app each profile keeps its own medications and history, fully separate, on the phone. This preview keeps nothing.' : 'Each profile keeps its own medications and history, fully separate, on this device.')),
       h('div', { style: { marginTop: '10px', borderRadius: '13px', overflow: 'hidden', border: '1px solid #E9D8D1' } },
         ...ps.list.map((p, i) => h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', background: '#FFFFFF', borderTop: i > 0 ? '1px solid rgba(246,108,49,0.10)' : 'none', flexWrap: 'wrap' } },
           h('span', { style: { flex: '1', minWidth: '90px', fontSize: '14px', fontWeight: '700', color: '#2A2127' } }, p.name || 'Unnamed'),
@@ -11245,7 +11245,7 @@ function renderSettings(now) {
     // across several screens, so being stuck with the wrong answer is not cosmetic.
     h('section', { style: secStyle },
       secLabel('Treatment'),
-      h('div', { style: { ...TYPE.caption, color: '#554A52', marginTop: '5px', lineHeight: '1.45' } }, 'Change this if your treatment plan changes \u2014 moving from chemo to radiation, for example. Your medications, doses and history are all kept.'),
+      h('div', { style: { ...TYPE.caption, color: '#554A52', marginTop: '5px', lineHeight: '1.45' } }, (DEMO_MODE ? 'Change this if your treatment plan changes \u2014 moving from chemo to radiation, for example. In the real app your medications, doses and history are all kept.' : 'Change this if your treatment plan changes \u2014 moving from chemo to radiation, for example. Your medications, doses and history are all kept.')),
       h('div', { style: { display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' } },
         ...[['chemo', 'Chemo'], ['radiation', 'Radiation'], ['both', 'Both'], ['other', 'Other']].map(([key, label]) => {
           const on = treatmentType() === key;
@@ -11337,7 +11337,7 @@ function renderSettings(now) {
     // Guide
     h('section', { style: secStyle },
       secLabel('How-to guide'),
-      h('button', { onClick: () => { navigateTo('home'); startTour(); }, style: { marginTop: '10px', minHeight: '44px', padding: '0 15px', borderRadius: '11px', background: 'rgba(200,83,32,0.10)', border: '1px solid rgba(200,83,32,0.25)', color: '#A83D0F', fontSize: '13px', fontWeight: '800' } }, 'Replay the walkthrough')
+      (DEMO_MODE ? null : h('button', { onClick: () => { navigateTo('home'); startTour(); }, style: { marginTop: '10px', minHeight: '44px', padding: '0 15px', borderRadius: '11px', background: 'rgba(200,83,32,0.10)', border: '1px solid rgba(200,83,32,0.25)', color: '#A83D0F', fontSize: '13px', fontWeight: '800' } }, 'Replay the walkthrough'))
     ),
     // FAQ moved to its own top-level drawer item per Owner request — no longer nested inside
     // Settings. v55: that drawer item is now Help (renderHelpView), with the FAQ inside it as

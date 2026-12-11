@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 const require = createRequire(import.meta.url);
 const { chromium } = (() => {
   const _p = require('node:path');
@@ -320,7 +321,7 @@ console.log('');
 //     be the native app and so needs none of them. This asserts the demo makes no external request
 //     at all, and then proves it by loading the page with every off-origin request left to hang.
 {
-  const demoSrc = fs.readFileSync(DEMO, 'utf8');
+  const demoSrc = DEMO_AT_START;
   ok('4c.1 the demo loads no external scripts', !/<script[^>]+src="(https?:)?\/\//.test(demoSrc));
   ok('4c.2 specifically, no CDN bundles remain', !demoSrc.includes('cdn.jsdelivr.net'));
 
@@ -349,11 +350,17 @@ console.log('');
 //     mutants 16 and 17 walked straight through, because nothing asserted them: a fix with no
 //     check is a fix that lasts until the next edit.
 {
-  const demoSrc = fs.readFileSync(DEMO, 'utf8');
+  const demoSrc = DEMO_AT_START;
   ok('4d.1 the permission request is gated off in the demo build',
     demoSrc.includes('async function requestNotifPermission() {\n  if (DEMO_MODE) return false;'));
   ok('4d.2 sending a notification is gated off in the demo build',
     demoSrc.includes('function sendNotif(rawTitle, body, tag) {\n  if (DEMO_MODE) return;'));
+  // THE THIRD DOOR. D11 added this gate and nothing asserted it, while DEMO.md and the PM report
+  // both claimed a mutant pinned it. Neither was true: mutant 20 was only ever "caught" by the
+  // drift check firing, and losing the gate in the GENERATOR -- the direction that matters, since
+  // the demo is regenerated every build -- left the suite 50/50 green.
+  ok('4d.2b the native permission retry is gated off too',
+    demoSrc.includes('async function retryNotifPermission() {\n  if (DEMO_MODE) return;'));
 
   // ...and behaviourally, because a source check only proves the text is there. This drives the
   // real control a visitor would tap and asserts the browser was never asked.
@@ -413,19 +420,95 @@ console.log('');
 //     more than it sounds, because the DEMO_MODE safety gates live in the generator: an
 //     un-regenerated demo is a demo whose safety fixes are however many releases old.
 {
+  // BUILDS TO A TEMP PATH. The first version of this rebuilt over demo/index.html mid-run, which
+  // did three bad things at once: every mutant then differed from "a fresh build" so the sweep
+  // scored all 20 CAUGHT by construction and could never report SURVIVED; mutants were ERASED
+  // before section 5's read-side checks could see them; and running a test silently rewrote a
+  // tracked, shipped file, so the ordinary response to a red 4e.2 — run it again — turned it green.
   const { execFileSync } = await import('node:child_process');
-  const tmp = path.join(REPO_ROOT_TMP, 'demo-driftcheck.html');
+  const tmp = path.join(os.tmpdir(), 'demo-driftcheck-' + process.pid + '.html');
   let built = null, buildErr = null;
   try {
-    execFileSync('node', ['tools/build-demo.mjs'], { cwd: ROOT, stdio: 'pipe' });
-    built = fs.readFileSync(DEMO, 'utf8');
+    execFileSync('node', ['tools/build-demo.mjs', '--out', tmp], { cwd: ROOT, stdio: 'pipe' });
+    built = fs.readFileSync(tmp, 'utf8');
   } catch (e) { buildErr = (e && e.message) || String(e); }
   ok('4e.1 the generator still runs against the current app', buildErr === null, buildErr || '');
+  // COMPARE AGAINST WHAT IS COMMITTED, NOT WHAT IS ON DISK. The question this check asks is "is the
+  // demo we would SHIP a current build of the app" — a fact about the commit, not about the working
+  // tree. Comparing the on-disk file made it fire on every deliberate mutation too, so the
+  // falsification sweep scored all 20 mutants CAUGHT by construction and could never report
+  // SURVIVED: the tautology survived the first fix and was caught by a control mutant that changed
+  // only a comment and was still "caught". Reading from git makes the check immune to the harness
+  // that is meant to test the other checks. In release_check.sh the suite runs inside a `git archive`
+  // export with no .git, where the on-disk file IS the committed content — hence the fallback.
+  let committed = null;
+  try {
+    committed = execFileSync('git', ['show', 'HEAD:demo/index.html'],
+      { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 }).toString('utf8');
+  } catch (e) { committed = DEMO_AT_START; }
   ok('4e.2 the committed demo IS a current build of index.html',
-    built !== null && built === DEMO_AT_START,
+    built !== null && built === committed,
     built === null ? 'could not rebuild'
-      : 'demo/index.html differs from a fresh build — run `node tools/build-demo.mjs` and commit the result');
+      : 'the COMMITTED demo/index.html differs from a fresh build — run `node tools/build-demo.mjs` and commit the result');
+  ok('4e.3 and running this check did not modify the file on disk',
+    fs.readFileSync(DEMO, 'utf8') === DEMO_AT_START,
+    'the drift check must never write to demo/index.html — see the note above');
   try { fs.unlinkSync(tmp); } catch (e) {}
+}
+
+// 4f. THE TOUR, AND THE COPY AROUND THE BANNER (auditor B1, B2). Three passes examined one banner
+//     sentence and nobody read the screens it sits on. Two defects, both visitor-facing:
+//     the guided tour was two taps away in Settings and its first card invites a stranger to add
+//     their first medication; and Settings told them their data is "all stored on this device"
+//     while the banner said it all resets. The banner was true; the page was not.
+{
+  const ctx = await b.newContext({ viewport: { width: 390, height: 860 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, timezoneId: 'UTC' });
+  await ctx.route('**/*', (route) => route.request().url().startsWith(ORIGIN) ? route.continue() : route.abort());
+  const page = await ctx.newPage();
+  await page.goto(ORIGIN + '/demo/index.html', { waitUntil: 'load' });
+  await page.waitForTimeout(1400);
+  await page.locator('[data-tour="menu-btn"]').first().click();
+  await page.waitForTimeout(400);
+  const settings = page.locator('button:has-text("Settings")').first();
+  if (await settings.count()) { await settings.click(); await page.waitForTimeout(900); }
+  const settingsText = await page.evaluate(() => document.body.innerText);
+
+  ok('4f.1 a visitor cannot start the guided tour from Settings',
+    (await page.locator('button:has-text("Replay the walkthrough")').count()) === 0,
+    'its first card tells a stranger to add their first medication, under a banner asking them not to');
+  ok('4f.2 and the tour is not running', (await page.locator('[data-tour-next]').count()) === 0);
+  ok('4f.3 Settings does not claim the visitor\'s data is stored on this device',
+    !/all stored on this device/i.test(settingsText),
+    'contradicts the banner, in the same screenshot');
+  // The phrase may REMAIN, but only qualified: "In the real app your medications, doses and history
+  // are all kept" is true and promises the preview nothing. An unqualified "Your medications ...
+  // are all kept" is the contradiction. Check for the promise, not for the words.
+  // My first two attempts at this check were both wrong in the same way: they searched for WORDS.
+  // The words may stay; what must not stay is the PROMISE. So find the sentence the phrase lives
+  // in and require it to be attributed to the real app rather than to this preview.
+  const keptSentence = (settingsText.match(/[^.!?]*are all kept[^.!?]*[.!?]/i) || [''])[0];
+  ok('4f.4 any "are all kept" promise is attributed to the real app, not the preview',
+    keptSentence === '' || /in the real app/i.test(keptSentence),
+    JSON.stringify(keptSentence || '(phrase not present at all)'));
+  ok('4f.5 Settings still explains what the real app does, rather than going silent',
+    /resets when you reload|In the real app/i.test(settingsText),
+    JSON.stringify(settingsText.slice(0, 160)));
+  await ctx.close();
+}
+
+// 4g. NOT INSTALLABLE, ON THE DEVICE THAT MATTERS (auditor C1). Removing the manifest only
+//     suppresses Chrome/Android's prompt; iOS Safari's Add to Home Screen never needed one. The
+//     app's own Help tells iPhone users to do exactly that, which at a gala would leave a guest
+//     with a permanent icon pointing at a folder that gets deleted after the event.
+{
+  const demoSrc = DEMO_AT_START;
+  ok('4g.1 no web manifest', !/rel="manifest"/.test(demoSrc));
+  // Match the META TAG, not the name: the first version of this check matched the COMMENT left
+  // behind by the patch that removed the tag, so it failed on a file that was already correct.
+  // A check that fires on its own fix is the same class as a check that cannot fire at all.
+  ok('4g.2 no iOS standalone meta, so Add to Home Screen does not make it an app',
+    !/<meta\s+name="apple-mobile-web-app-capable"/.test(demoSrc),
+    'the <meta> itself must be gone; a comment mentioning it is fine');
 }
 
 // 5. THE READ SIDE. Checks 1.x prove the demo does not WRITE real storage. They cannot see a shim
@@ -433,7 +516,10 @@ console.log('');
 //    whatever the beta left on the same origin. The app uses no qualified storage form anywhere, so
 //    requiring zero occurrences in the generated file is exact rather than approximate.
 {
-  const demoSrc = fs.readFileSync(DEMO, 'utf8');
+  // Read the bytes captured at startup, not the file now: these checks exist to catch a shim that
+  // READS real storage, and a mutant must still be visible to them. When 4e rebuilt in place, the
+  // mutant was gone by the time section 5 looked, so the read-side checks silently stopped working.
+  const demoSrc = DEMO_AT_START;
   for (const form of ['window.localStorage', 'globalThis.localStorage', 'self.localStorage',
                       'window.sessionStorage', 'globalThis.sessionStorage', 'self.sessionStorage']) {
     ok('5.1 the demo never reaches the real storage via ' + form, !demoSrc.includes(form));

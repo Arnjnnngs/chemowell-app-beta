@@ -20,7 +20,17 @@ import path from 'node:path';
 
 const SRC = path.join(process.cwd(), 'index.html');
 const OUT_DIR = path.join(process.cwd(), 'demo');
-const OUT = path.join(OUT_DIR, 'index.html');
+// `--out <path>` writes the build somewhere else. This exists so a drift CHECK can rebuild and
+// compare WITHOUT overwriting the shipped artifact: check 4e used to rebuild over demo/index.html
+// mid-suite-run, which (a) made every mutant differ from "a fresh build" and so scored all 20
+// CAUGHT by construction -- the falsification gate became a tautology that could never report
+// SURVIVED -- (b) erased mutants before the read-side checks in section 5 could see them, and
+// (c) meant running a test silently modified a tracked, shipped file and turned its own red check
+// green on the second run.
+const outArgIdx = process.argv.indexOf('--out');
+const OUT = outArgIdx !== -1 && process.argv[outArgIdx + 1]
+  ? path.resolve(process.argv[outArgIdx + 1])
+  : path.join(OUT_DIR, 'index.html');
 
 let src = fs.readFileSync(SRC, 'utf8');
 const APP_VERSION = (src.match(/const APP_VERSION = '([^']+)'/) || [, ''])[1];
@@ -308,9 +318,50 @@ patch('stale CDN comment', `<!-- Capacitor bridge (native APK build only). On th
   + '     the tags were render-blocking: a CDN that HANGS (captive portal, blackholed DNS) left the\n'
   + '     page blank. The demo makes no external request at all. See tools/build-demo.mjs 6c. -->');
 
+// ---------------------------------------------------------------------------
+// 6e. THE GUIDED TOUR IS REMOVED FROM THE DEMO, NOT MERELY NOT-AUTOSTARTED (auditor B1).
+//     Seeding tourDone: true only suppresses the AUTO start. The tour is still two taps away --
+//     Settings -> "Replay the walkthrough" -- and its first card reads "Welcome - let's set up
+//     together... this quick guide walks you through adding your first medication". Steps 3 and 4
+//     are "Add your first medication" and "Fill in the details", targeting the medication editor.
+//     So the demo's own guide was walking a stranger into typing a drug name and a dose, two inches
+//     under a banner asking them not to enter real information. The button goes.
+//
+//     NOTE FOR WHOEVER READS DEMO.md: do NOT "re-enable the tour" by setting tourDone: false. That
+//     auto-starts this same card on every visitor's first screen, which is worse, not better. An
+//     earlier version of that document recommended exactly that.
+// ---------------------------------------------------------------------------
+patch('tour replay button removed',
+  "h('button', { onClick: () => { navigateTo('home'); startTour(); }, style: { marginTop: '10px', minHeight: '44px', padding: '0 15px', borderRadius: '11px', background: 'rgba(200,83,32,0.10)', border: '1px solid rgba(200,83,32,0.25)', color: '#A83D0F', fontSize: '13px', fontWeight: '800' } }, 'Replay the walkthrough')",
+  "(DEMO_MODE ? null : h('button', { onClick: () => { navigateTo('home'); startTour(); }, style: { marginTop: '10px', minHeight: '44px', padding: '0 15px', borderRadius: '11px', background: 'rgba(200,83,32,0.10)', border: '1px solid rgba(200,83,32,0.25)', color: '#A83D0F', fontSize: '13px', fontWeight: '800' } }, 'Replay the walkthrough'))");
+
+// ---------------------------------------------------------------------------
+// 6f. COPY THAT CONTRADICTS THE BANNER (auditor B2). Three passes examined one sentence and nobody
+//     read the screens around it. Settings tells a visitor their data is "all stored on this
+//     device" and "are all kept", in the same screenshot as a banner saying it all resets. The
+//     banner is true; the page was not.
+// ---------------------------------------------------------------------------
+patch('settings storage subtitle',
+  "'Profiles, plans, home screen, units, and app data \\u2014 all stored on this device.'",
+  "(DEMO_MODE ? 'Preview only \\u2014 nothing here is stored. Everything resets when you reload.' : 'Profiles, plans, home screen, units, and app data \\u2014 all stored on this device.')");
+patch('settings profiles subtitle',
+  "'Each profile keeps its own medications and history, fully separate, on this device.'",
+  "(DEMO_MODE ? 'In the real app each profile keeps its own medications and history, fully separate, on the phone. This preview keeps nothing.' : 'Each profile keeps its own medications and history, fully separate, on this device.')");
+patch('settings treatment subtitle',
+  "'Change this if your treatment plan changes \\u2014 moving from chemo to radiation, for example. Your medications, doses and history are all kept.'",
+  "(DEMO_MODE ? 'Change this if your treatment plan changes \\u2014 moving from chemo to radiation, for example. In the real app your medications, doses and history are all kept.' : 'Change this if your treatment plan changes \\u2014 moving from chemo to radiation, for example. Your medications, doses and history are all kept.')");
+
+// Dropping the manifest only suppresses Chrome/Android's install prompt. iOS Safari's Add to Home
+// Screen has never needed one -- it keys off these two metas -- so without removing them the claim
+// "a preview must not be installable" was false on the one device the gala will actually involve,
+// and a guest could be left with a permanent icon pointing at a folder that gets deleted after the
+// event. The app's Help even tells iPhone users to do exactly that.
 patch('manifest link removed',
   '<link rel="manifest" href="manifest.webmanifest">',
   '<!-- manifest deliberately omitted in the demo build: a preview must not be installable -->');
+patch('ios standalone meta removed',
+  '<meta name="apple-mobile-web-app-capable" content="yes">',
+  '<!-- apple-mobile-web-app-capable omitted in the demo build: see the manifest note above -->');
 
 // ---------------------------------------------------------------------------
 // apply, asserting every anchor
@@ -343,6 +394,22 @@ for (const form of ['window.localStorage', 'globalThis.localStorage', 'self.loca
   assertAbsent(form, 'the demo must not be able to reach the real storage, for reads either');
 }
 if (!out.includes('const sessionStorage = {')) throw new Error('the sessionStorage shim is missing from the output');
+// ALL THREE notification doors, asserted at build time. D11 added the third gate and no check
+// asserted it, while two documents claimed one did -- so the record described a guard that was not
+// there, which is the failure this repo's Rule 7 exists for.
+for (const [what, needle] of [
+  ['requestNotifPermission', 'async function requestNotifPermission() {\n  if (DEMO_MODE) return false;'],
+  ['sendNotif', 'function sendNotif(rawTitle, body, tag) {\n  if (DEMO_MODE) return;'],
+  ['retryNotifPermission', 'async function retryNotifPermission() {\n  if (DEMO_MODE) return;']
+]) {
+  if (!out.includes(needle)) throw new Error('the demo build lost its ' + what + ' gate');
+}
+// The demo makes no network write only because the app's sync backend is unconfigured. Nothing
+// asserted that, which is D11's shape again: one patch's safety resting on an unrelated constant.
+if (!/const SYNC_API_BASE = '';/.test(out)) {
+  throw new Error('SYNC_API_BASE is no longer empty -- the demo could reach a network backend; '
+    + 'gate syncApiCall in DEMO_MODE before shipping this');
+}
 // EVERY relative asset reference 404s from /demo/. Catch a new one at build time rather than as a
 // broken image in front of a guest. Only same-directory refs matter: ../ and absolute URLs are fine.
 {
@@ -368,7 +435,7 @@ if (!out.includes("'data-demo-banner'")) throw new Error('the preview banner is 
   }
 }
 
-fs.mkdirSync(OUT_DIR, { recursive: true });
+fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, out, 'utf8');
 console.log('demo/index.html written from ' + APP_VERSION + ' -> ' + APP_VERSION + '-demo');
 console.log('patches applied: ' + patches.map(p => p.name).join(', '));
